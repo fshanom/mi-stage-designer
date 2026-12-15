@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111314" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preload" href="/fonts/avantgarde-Md.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/avantgarde-Demi.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/overused-black.woff2" as="font" type="font/woff2" crossorigin />
+  <title>MI Stage Designer</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <!-- ================= Barra lateral ================= -->
+    <aside id="sidebar">
+      <div class="marca">
+        <img src="/brand/logo-03.svg" alt="" class="marca-selo" />
+        <div class="marca-texto">
+          <div class="marca-nome">MI Stage</div>
+          <div class="rotulo rotulo-mini">Designer</div>
+        </div>
+      </div>
+
+      <nav class="abas" aria-label="Seções">
+        <button class="tab-btn active" data-tab="show"><i data-icone="radio" data-tam="14"></i> Show</button>
+        <button class="tab-btn" data-tab="cenas"><i data-icone="layers" data-tam="14"></i> Cenas</button>
+        <button class="tab-btn" data-tab="musicas"><i data-icone="music" data-tam="14"></i> Músicas</button>
+        <button class="tab-btn" data-tab="patch"><i data-icone="lightbulb" data-tam="14"></i> Patch</button>
+        <button class="tab-btn" data-tab="ajustes"><i data-icone="settings" data-tam="14"></i> Ajustes</button>
+      </nav>
+
+      <div class="tab-content active" data-panel="show">
+        <header class="cabecalho">
+          <span class="rotulo">Ao vivo · Reaper ou na mão</span>
+          <h1 class="titulo-misturado" data-titulo="show"></h1>
+        </header>
+        <div id="painel-show" class="stack" style="gap:12px"></div>
+      </div>
+
+      <div class="tab-content" data-panel="cenas">
+        <header class="cabecalho">
+          <span class="rotulo">Cores, efeitos e camadas</span>
+          <h1 class="titulo-misturado" data-titulo="cenas"></h1>
+        </header>
+        <div id="painel-cenas" class="stack" style="gap:12px"></div>
+      </div>
+
+      <div class="tab-content" data-panel="musicas">
+        <header class="cabecalho">
+          <span class="rotulo">Repertório e cues</span>
+          <h1 class="titulo-misturado" data-titulo="musicas"></h1>
+        </header>
+        <div id="painel-musicas" class="stack" style="gap:12px"></div>
+      </div>
+
+      <div class="tab-content" data-panel="patch">
+        <header class="cabecalho">
+          <span class="rotulo">Refletores e endereços DMX</span>
+          <h1 class="titulo-misturado" data-titulo="patch"></h1>
+        </header>
+        <div id="painel-patch" class="stack" style="gap:12px"></div>
+      </div>
+
+      <div class="tab-content" data-panel="ajustes">
+        <header class="cabecalho">
+          <span class="rotulo">Interface, Reaper e MIDI</span>
+          <h1 class="titulo-misturado" data-titulo="ajustes"></h1>
+        </header>
+        <div id="painel-ajustes" class="stack" style="gap:12px"></div>
+      </div>
+    </aside>
+
+    <!-- ================= Barra de cima (ao vivo) ================= -->
+    <header id="topbar">
+      <div class="top-grupo">
+        <div class="alternador" id="modo">
+          <button data-modo="auto" title="As cues da música no Reaper escolhem a cena (A)">Automático</button>
+          <button data-modo="manual" title="Você escolhe a cena">Manual</button>
+        </div>
+        <div class="agora">
+          <strong id="agora-musica">—</strong>
+          <small id="agora-detalhe">—</small>
+        </div>
+      </div>
+
+      <div class="top-grupo">
+        <div class="bpm-pilula" title="Tempo: vem da música no Reaper; parado, vale o tap">
+          <div class="batida" id="batida"><i></i><i></i><i></i><i></i></div>
+          <input id="bpm-valor" type="text" inputmode="decimal" value="120 BPM" aria-label="BPM" />
+          <button id="btn-tap" class="btn primario sm" title="Tap tempo (T)">Tap</button>
+        </div>
+      </div>
+
+      <div class="top-grupo">
+        <label class="master" title="Master: brilho geral">
+          <input id="master" type="range" min="0" max="1" step="0.01" value="1" aria-label="Master" />
+          <span id="master-valor">100%</span>
+        </label>
+        <button id="btn-painel" class="btn secundario sm" title="Painel ao vivo: operar na mão (abre numa janela; dá pra usar no iPad)"><i data-icone="sliders-horizontal" data-tam="14"></i> Painel</button>
+        <button id="btn-blackout" class="btn secundario sm" title="Blackout (B)"><i data-icone="moon" data-tam="14"></i> Blackout</button>
+        <div class="status-linha">
+          <span class="status" id="status-reaper" title=""><i class="ponto"></i><span>Reaper</span></span>
+          <span class="status" id="status-dmx" title=""><i class="ponto"></i><span>DMX</span></span>
+          <span class="status" id="status-midi" title=""><i class="ponto"></i><span>MIDI</span></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================= Palco + botoeira ================= -->
+    <main id="principal">
+      <section id="palco" aria-label="Como está a luz agora"></section>
+      <section id="botoeira">
+        <div id="botoes-cena" class="botoes-cena"></div>
+        <div class="botoes-acao">
+          <button class="botao-acao" data-acao="voltar" title="Cue anterior (←)"><i data-icone="skip-back" data-tam="14"></i> Voltar</button>
+          <button class="botao-acao go" data-acao="go" title="Próxima cue (Espaço)"><i data-icone="skip-forward" data-tam="14"></i> GO <kbd>Espaço</kbd></button>
+          <button class="botao-acao" data-segurar="flash" title="Flash enquanto segura (F)"><i data-icone="sun" data-tam="14"></i> Flash <kbd>F</kbd></button>
+          <button class="botao-acao" data-segurar="strobo" title="Strobo enquanto segura (S)"><i data-icone="zap" data-tam="14"></i> Strobo <kbd>S</kbd></button>
+        </div>
+        <div class="atalhos rotulo">
+          <span><kbd>1</kbd>–<kbd>0</kbd> cenas</span>
+          <span><kbd>A</kbd> automático</span>
+          <span><kbd>B</kbd> blackout</span>
+          <span><kbd>T</kbd> tap</span>
+          <span><kbd>←</kbd><kbd>→</kbd> cues</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

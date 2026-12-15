@@ -1,0 +1,95 @@
+{
+  "perfis": [
+    {
+      "id": "ribalta-w08-7",
+      "nome": "Ribalta W08 · 7 canais (8eye strip lamp)",
+      "canais": [
+        {
+          "tipo": "dimmer"
+        },
+        {
+          "tipo": "r"
+        },
+        {
+          "tipo": "g"
+        },
+        {
+          "tipo": "b"
+        },
+        {
+          "tipo": "fixo",
+          "nome": "Vazio",
+          "valor": 0
+        },
+        {
+          "tipo": "fixo",
+          "nome": "Função",
+          "valor": 0
+        },
+        {
+          "tipo": "fixo",
+          "nome": "Velocidade",
+          "valor": 0
+        }
+      ],
+      "segmentos": 0,
+      "canaisSegmento": []
+    }
+  ],
+  "grupos": [
+    {
+      "id": "ribalta",
+      "nome": "Ribaltas"
+    },
+    {
+      "id": "c162cb9a09",
+      "nome": "Fileira de cima"
+    },
+    {
+      "id": "3ae666cd29",
+      "nome": "Fileira de baixo"
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "ribalta-1",
+      "nome": "Ribalta 1",
+      "perfil": "ribalta-w08-7",
+      "endereco": 1,
+      "grupos": [
+        "ribalta",
+        "3ae666cd29"
+      ]
+    },
+    {
+      "id": "ribalta-2",
+      "nome": "Ribalta 2",
+      "perfil": "ribalta-w08-7",
+      "endereco": 8,
+      "grupos": [
+        "ribalta",
+        "c162cb9a09"
+      ]
+    },
+    {
+      "id": "ribalta-3",
+      "nome": "Ribalta 3",
+      "perfil": "ribalta-w08-7",
+      "endereco": 15,
+      "grupos": [
+        "ribalta",
+        "3ae666cd29"
+      ]
+    },
+    {
+      "id": "ribalta-4",
+      "nome": "Ribalta 4",
+      "perfil": "ribalta-w08-7",
+      "endereco": 22,
+      "grupos": [
+        "ribalta",
+        "c162cb9a09"
+      ]
+    }
+  ]
+}

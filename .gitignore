@@ -1,0 +1,12 @@
+node_modules
+.DS_Store
+*.log
+# binário da saída DMX (é recompilado a partir do native/dmxout.c)
+native/dmxout
+# gravação pela metade e cópias de arquivo estragado
+data/*.tmp
+data/*.estragado-*
+# app gerado (npm run build:app) e dependências do Electron
+dist/
+# ajustes desta máquina (porta DMX, Reaper, MIDI) e o código de acesso do painel no iPad
+data/ajustes.json

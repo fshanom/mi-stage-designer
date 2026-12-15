@@ -1,0 +1,74 @@
+{
+  "cores": [
+    {
+      "id": "31d8914ac0",
+      "nome": "Brasa",
+      "hex": "#ff3300"
+    },
+    {
+      "id": "e2c7d172d3",
+      "nome": "Pôr do sol",
+      "hex": "#ff6133"
+    },
+    {
+      "id": "7ef9445514",
+      "nome": "Coral",
+      "hex": "#ff7a6b"
+    },
+    {
+      "id": "ab3500c576",
+      "nome": "Carmim",
+      "hex": "#ff0055"
+    },
+    {
+      "id": "a57678a27d",
+      "nome": "Fúcsia",
+      "hex": "#ff0090"
+    },
+    {
+      "id": "e003375aef",
+      "nome": "Rosa antigo",
+      "hex": "#ffa3b1"
+    },
+    {
+      "id": "03a43715a2",
+      "nome": "Lilás",
+      "hex": "#cc66ff"
+    },
+    {
+      "id": "503b57ae85",
+      "nome": "Lavanda",
+      "hex": "#b08cff"
+    },
+    {
+      "id": "4e53601655",
+      "nome": "Índigo",
+      "hex": "#6633ff"
+    },
+    {
+      "id": "6d577215bb",
+      "nome": "Azul elétrico",
+      "hex": "#0080ff"
+    },
+    {
+      "id": "4e1f3d5336",
+      "nome": "Turquesa",
+      "hex": "#00ffd8"
+    },
+    {
+      "id": "36ca1a3bc4",
+      "nome": "Menta",
+      "hex": "#99ffd9"
+    },
+    {
+      "id": "e117b75dea",
+      "nome": "Esmeralda",
+      "hex": "#00ff80"
+    },
+    {
+      "id": "a2c055ea84",
+      "nome": "Limão",
+      "hex": "#c8ff00"
+    }
+  ]
+}

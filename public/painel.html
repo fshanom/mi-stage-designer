@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#111314" />
+  <!-- iPad: "Adicionar à Tela de Início" abre em tela cheia, como app -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MI Painel" />
+  <link rel="apple-touch-icon" href="/brand/icone-app.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preload" href="/fonts/avantgarde-Md.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/avantgarde-Demi.woff2" as="font" type="font/woff2" crossorigin />
+  <title>MI Painel ao vivo</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/painel.css" />
+</head>
+<body class="painel">
+  <!-- Entrar com o código (só no iPad/celular; no Mac entra direto) -->
+  <div id="entrar" class="entrar" hidden>
+    <form id="form-entrar" class="entrar-caixa">
+      <img src="/brand/logo-03.svg" alt="" class="entrar-selo" />
+      <h1 class="titulo-misturado" data-titulo="painel"></h1>
+      <label class="campo-rotulado"><span class="rotulo">Código do painel</span>
+        <input id="codigo" class="campo codigo" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="••••••" required />
+      </label>
+      <button class="btn primario" type="submit">Entrar</button>
+      <p class="dica">O código está no Mac, em <em>Ajustes → Painel ao vivo</em> (ou aponta a câmera pro QR code de lá).</p>
+    </form>
+  </div>
+
+  <div id="painel" class="p" hidden>
+    <!-- ================= Topo: o que está acontecendo ================= -->
+    <header class="p-topo">
+      <div class="p-agora">
+        <img src="/brand/logo-03.svg" alt="" class="p-selo" />
+        <div class="agora">
+          <strong id="p-musica">—</strong>
+          <small id="p-detalhe">—</small>
+        </div>
+      </div>
+      <div class="bpm-pilula">
+        <div class="batida" id="p-batida"><i></i><i></i><i></i><i></i></div>
+        <span id="p-bpm">120 BPM</span>
+        <button class="btn primario sm" data-acao="tap">Tap</button>
+      </div>
+      <div class="p-topo-dir">
+        <div class="alternador" id="p-modo">
+          <button data-modo="auto">Auto</button>
+          <button data-modo="manual">Manual</button>
+        </div>
+        <span class="status" id="p-reaper" title="Reaper"><i class="ponto"></i><span>Reaper</span></span>
+        <span class="status" id="p-dmx" title="DMX"><i class="ponto"></i><span>DMX</span></span>
+      </div>
+    </header>
+    <div id="p-offline" class="p-offline" hidden>Sem conexão com o Mac. Tentando de novo…</div>
+
+    <main class="p-corpo">
+      <!-- ================= Cenas ================= -->
+      <section class="p-bloco p-cenas">
+        <div class="p-bloco-head"><span class="rotulo">Cenas</span></div>
+        <div id="p-cenas" class="p-cenas-grade"></div>
+      </section>
+
+      <!-- ================= Ajuste ao vivo ================= -->
+      <section class="p-bloco p-ajuste">
+        <div class="p-bloco-head">
+          <span class="rotulo">Ajuste ao vivo <span class="mudo" id="p-qtd-ajustes"></span></span>
+          <span class="row">
+            <button class="btn fantasma sm" data-a="soltar-este">Soltar este</button>
+            <button class="btn secundario sm" data-a="salvar">Salvar como cena</button>
+          </span>
+        </div>
+
+        <div class="p-campo">
+          <span class="rotulo rotulo-mini">Onde</span>
+          <div id="p-onde" class="p-chips"></div>
+        </div>
+
+        <div class="p-campo">
+          <div class="row entre">
+            <span class="rotulo rotulo-mini">Cor</span>
+            <div class="alternador" id="p-slot">
+              <button data-slot="1" class="active">Cor 1</button>
+              <button data-slot="2">Cor 2 / fundo</button>
+            </div>
+          </div>
+          <div id="p-cores" class="p-cores"></div>
+        </div>
+
+        <div class="p-campo">
+          <span class="rotulo rotulo-mini">Efeito</span>
+          <div id="p-efeitos" class="p-chips"></div>
+        </div>
+
+        <div class="p-campo">
+          <span class="rotulo rotulo-mini">Ritmo</span>
+          <div id="p-ritmos" class="p-chips"></div>
+        </div>
+
+        <div class="p-campo">
+          <div class="slider-label"><span class="rotulo rotulo-mini">Intensidade</span><span id="p-intens-valor">100%</span></div>
+          <input id="p-intens" class="p-range" type="range" min="0" max="1" step="0.01" value="1" />
+        </div>
+
+        <p class="dica">Toque em <em>Onde</em>, depois na cor ou no efeito: entra por cima da cena, só ali. Tocar uma cena solta tudo.</p>
+      </section>
+
+      <!-- ================= Ações gerais ================= -->
+      <aside class="p-acoes">
+        <button class="p-botao go" data-acao="go">GO</button>
+        <button class="p-botao" data-acao="voltar">Voltar</button>
+        <button class="p-botao segurar" data-segurar="flash">Flash</button>
+        <button class="p-botao segurar" data-segurar="strobo">Strobo</button>
+        <button class="p-botao" id="p-blackout" data-acao="blackout">Blackout</button>
+        <button class="p-botao" data-a="soltar-tudo">Soltar tudo</button>
+        <div class="p-master">
+          <span class="rotulo rotulo-mini">Master</span>
+          <div id="p-fader" class="p-fader" role="slider" aria-label="Master" aria-valuemin="0" aria-valuemax="100">
+            <div class="p-fader-cheio"></div>
+            <div class="p-fader-pino"></div>
+          </div>
+          <span id="p-master-valor" class="p-master-valor">100%</span>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Salvar como cena -->
+  <div id="p-modal" class="modal-backdrop">
+    <form id="p-form-salvar" class="modal-card">
+      <div class="modal-head"><span class="rotulo forte">Salvar como cena</span></div>
+      <div class="modal-corpo">
+        <label class="campo-rotulado"><span class="rotulo">Nome</span>
+          <input id="p-nome-cena" class="campo" maxlength="40" placeholder="Refrão com vermelho" />
+        </label>
+        <p class="dica">A cena nova é a que está no ar mais os ajustes por cima. Ela vai pro fim da lista de cenas.</p>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" class="btn fantasma sm" data-a="fechar-modal">Cancelar</button>
+        <button type="submit" class="btn primario sm">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" role="status"></div>
+  <script type="module" src="/painel.js"></script>
+</body>
+</html>

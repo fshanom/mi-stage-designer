@@ -1,0 +1,154 @@
+/* =====================================================================
+   MI Painel ao vivo: feito pra toque (iPad, celular), mesma identidade.
+   Usa os tokens e componentes do styles.css.
+   ===================================================================== */
+
+* { -webkit-tap-highlight-color: transparent; }
+html, body.painel { height: 100%; overflow: hidden; }
+body.painel {
+  touch-action: manipulation;          /* sem zoom de toque duplo */
+  -webkit-touch-callout: none;         /* sem menu ao segurar */
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+}
+body.painel input { -webkit-user-select: text; user-select: text; }
+body.painel #toast { left: 50%; bottom: 24px; }
+
+/* ---------- Entrar ---------- */
+.entrar { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.entrar-caixa { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 16px; align-items: stretch; text-align: left; }
+.entrar-selo { width: 72px; height: 72px; margin: -16px 0 -12px -10px; }
+.campo.codigo { font-size: 28px; letter-spacing: 0.4em; text-transform: uppercase; text-align: center; padding: 12px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Estrutura ---------- */
+.p {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.p-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--borda);
+  min-width: 0;
+}
+.p-agora { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.p-selo { width: 40px; height: 40px; margin: -8px 0; flex-shrink: 0; }
+.p-agora .agora { min-width: 0; }
+.p-topo-dir { display: flex; align-items: center; gap: 12px; }
+#p-bpm { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; min-width: 60px; }
+.p-offline { background: rgba(216, 165, 154, 0.15); color: var(--perigo); text-align: center; font-size: 12px; padding: 6px; }
+
+.p-corpo {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(320px, 1.5fr) 190px;
+  grid-template-areas: "cenas ajuste acoes";
+  gap: 12px;
+  padding: 12px;
+  min-height: 0;
+}
+.p-cenas { grid-area: cenas; }
+.p-ajuste { grid-area: ajuste; }
+.p-acoes { grid-area: acoes; }
+
+.p-bloco {
+  background: var(--funeral-2);
+  border: 1px solid var(--borda);
+  border-radius: var(--radius-card);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.p-bloco::-webkit-scrollbar { width: 5px; }
+.p-bloco::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 99px; }
+.p-bloco-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.p-campo { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- Cenas ---------- */
+.p-cenas-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.p-cenas-grade .botao-cena { min-height: 84px; }
+
+/* ---------- Ajuste ao vivo (alvos de toque grandes) ---------- */
+.p-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.p-chips .chip-btn { padding: 10px 14px; font-size: 11px; position: relative; }
+.p-chips .chip-btn .tem {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--funeral-2);
+}
+.p-cores { display: flex; flex-direction: column; gap: 8px; }
+.p-cores .swatches-escolha { gap: 8px; }
+.p-cores .swatch { width: 40px; height: 40px; border-width: 3px; }
+.p-cores .swatch.active { box-shadow: 0 0 0 3px var(--diagnostico); }
+.p-range { height: 6px; }
+.p-range::-webkit-slider-thumb { width: 28px; height: 28px; }
+.p .alternador button { padding: 8px 12px; }
+
+/* ---------- Ações gerais ---------- */
+.p-acoes { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.p-botao {
+  border: 1px solid var(--borda-forte);
+  background: var(--funeral-2);
+  color: var(--diagnostico);
+  border-radius: 16px;
+  padding: 14px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  touch-action: none;
+}
+.p-botao:active, .p-botao.active { background: var(--diagnostico); color: var(--funeral); border-color: var(--diagnostico); }
+.p-botao.go { background: var(--diagnostico); color: var(--funeral); padding: 22px 10px; font-size: 18px; }
+.p-botao.go:active { background: #fff; }
+#p-blackout.active { background: var(--perigo); border-color: var(--perigo); color: var(--funeral); }
+
+.p-master { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 160px; }
+.p-fader {
+  --v: 100%;
+  position: relative;
+  flex: 1;
+  width: 72px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--borda-media);
+  touch-action: none;
+  cursor: ns-resize;
+  overflow: visible;
+}
+.p-fader-cheio { position: absolute; left: 0; right: 0; bottom: 0; height: var(--v); background: rgba(232, 227, 209, 0.75); border-radius: 17px; }
+.p-fader-pino { position: absolute; left: -6px; right: -6px; height: 12px; bottom: calc(var(--v) - 6px); background: var(--diagnostico); border-radius: 999px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+.p-master-valor { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- iPad em pé, celular ---------- */
+@media (max-width: 960px) {
+  html, body.painel { overflow: auto; height: auto; }
+  .p { height: auto; min-height: 100dvh; grid-template-rows: auto auto auto; }
+  .p-topo { position: sticky; top: 0; z-index: 10; background: var(--funeral); flex-wrap: wrap; }
+  .p-corpo { grid-template-columns: 1fr; grid-template-areas: "acoes" "cenas" "ajuste"; }
+  .p-bloco { overflow: visible; }
+  .p-acoes { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .p-botao.go { grid-row: span 2; }
+  .p-master { grid-column: 1 / -1; flex-direction: row; min-height: 0; }
+  .p-fader { width: auto; height: 56px; flex: 1; cursor: ew-resize; }
+  .p-fader-cheio { top: 0; bottom: 0; height: auto; width: var(--v); right: auto; }
+  .p-fader-pino { top: -6px; bottom: -6px; left: calc(var(--v) - 6px); right: auto; width: 12px; height: auto; }
+}
+@media (max-width: 560px) {
+  .p-topo-dir .status span { display: none; }
+  .p-cenas-grade { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  .p-cores .swatch { width: 36px; height: 36px; }
+}

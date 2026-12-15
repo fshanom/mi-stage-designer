@@ -1,0 +1,158 @@
+# MI Stage Designer
+
+A programação de luz do show da **Memórias Idôneas**: patch dos refletores, cenas com efeitos no tempo da música, cues por música sincronizadas com o Reaper e saída DMX pela **Enttec Open DMX** (ou clone FTDI).
+
+Faz parte da família `mi-*` (com o `mi-content-manager`, o `mi-studio-manager` e o `mi-visual-studio`), com a mesma identidade visual. Roda **só no Mac, sem login e sem banco**.
+
+## Como abrir
+
+É um app de Mac: **MI Stage Designer** em `/Applications` (Launchpad, Spotlight ou Dock). Não precisa de navegador nem de Node instalado.
+
+- Fechar o app pede confirmação, porque **a luz apaga quando ele fecha**.
+- Abre uma cópia só (duas não podem mandar luz pela mesma interface).
+- O Mac não suspende o app enquanto ele estiver aberto, mesmo com a janela atrás de outras.
+
+### Onde fica o show
+
+No app instalado, o show (patch, cenas, músicas, ajustes) fica em `~/Library/Application Support/MI Stage Designer/show/`. O menu **Show → Mostrar a pasta do show no Finder** abre a pasta. Na primeira vez, o app começa com o show que estava em `data/` quando ele foi gerado.
+
+Rodando do projeto (`npm run app`), o app usa o `data/` do projeto.
+
+### Mudar o app
+
+O código continua aqui em `~/DEV/mi-stage-designer`. O `.app` é só ele empacotado:
+
+```bash
+cd ~/DEV/mi-stage-designer
+npm install          # só na primeira vez (baixa o Electron)
+npm run app          # abre a versão do projeto, pra testar as mudanças
+npm run instalar     # gera o .app de novo e troca o que está em /Applications
+```
+
+Fecha o app instalado antes de rodar o `npm run app` (só abre uma cópia). Gerar o app de novo **não mexe no show** guardado no Application Support.
+
+### Modo navegador (opcional)
+
+`npm start` (ou duplo clique em `Iniciar MI Stage Designer.command`) sobe só o servidor; abre `http://127.0.0.1:4322` no **Chrome**. Serve pra quem quiser usar sem o app. Não abre junto com o app (a interface DMX é de um só).
+
+A saída DMX (`native/dmxout`) é compilada pelo `clang` das Command Line Tools (`xcode-select --install`).
+
+## O fluxo
+
+1. **Patch:** cadastra os refletores, o perfil de cada um (quantos canais e em que ordem), o endereço DMX e o grupo (Frente, Fundo, Ribalta…). Vem um exemplo pronto pra apagar ou ajustar. Se o perfil do seu refletor não estiver nos genéricos, copia um parecido e ajusta pelo manual dele.
+2. **Cenas:** cada cena tem camadas; cada camada acende um grupo com um efeito e as cores da identidade. A ordem da lista é a ordem dos botões no palco (teclas `1` a `0`).
+3. **Músicas:** uma por música do show, com o BPM e a região do Reaper de mesmo nome. *Do Reaper* cria todas de uma vez a partir das regiões.
+4. **Cues:** a cena que entra em cada ponto da música. Dá pra criar na mão (*Cue aqui*) ou **gravar**: liga *Gravar*, dá play no Reaper e toca as cenas no tempo. Cada toque vira uma cue na batida mais próxima.
+5. **No show:** modo **Automático**. O Reaper toca, cada região puxa a sua música e as cues entram sozinhas, com os efeitos no tempo dela. Pra assumir na mão, é só tocar uma cena (vai pro **Manual**); `A` volta pro automático.
+
+## Efeitos
+
+Todos andam no tempo da música (BPM da música no Reaper, ou o tap quando ele está parado). São 15, em quatro grupos:
+
+| Grupo | Efeito | O que faz |
+|---|---|---|
+| Básicos | Fixo | Cor parada |
+| | Respirar | Sobe e desce devagar |
+| | Pulso | Acende na batida e apaga |
+| | Strobo | Pisca no tempo (1/16, 1/8…) |
+| Movimento | Perseguição | A luz corre pelas células (ida, volta ou vai e vem, com rastro) |
+| | Encher | Acende uma célula por vez até encher, depois esvazia |
+| | Alternar | Par e ímpar trocam de cor na batida |
+| | Onda de cor | Passa de uma cor pra outra, defasada entre as células |
+| Várias cores | Ciclo de cores | Passa pelas cores da lista, uma de cada vez (corte seco ou passagem suave) |
+| | Gradiente | As cores da lista espalhadas pelas células, andando (ou parado) |
+| | Cores sorteadas | Cada célula pega uma cor da lista a cada ciclo |
+| | Arco-íris | Todas as cores, girando (com saturação ajustável) |
+| Textura | Faíscas | Células aleatórias piscam |
+| | Tremular | Oscila sem parar, como vela ou fogo (uma ou duas cores) |
+| | Relâmpago | Clarões soltos, como raio |
+
+Opções que valem pra quase todos: **ritmo** (1/16 até 8 compassos por ciclo; *Parado* no gradiente e no arco-íris), **ordem** (em fila ou do centro pras pontas), **cada célula é um** segmento da ribalta ou o refletor inteiro, e **intensidade**. Quando duas camadas pegam o mesmo refletor, ganha a de baixo.
+
+## Cores
+
+No editor da camada, os chips em cima escolhem **qual cor** você está editando (A e Fundo, ou 1, 2, 3… nos efeitos de várias cores, até 8, com ‹ › pra mudar a ordem). Embaixo, a cor sai de:
+
+- **Manual:** as cores do guia (Diagnóstico, Anedonia, Omissão, Ouro na mata, Ocre, Terracota, Mata, Verde profundo), mais o branco e o apagado.
+- **Palco:** cores clássicas saturadas (vermelho, laranja, âmbar, amarelo, verde, ciano, azul, azul congo, roxo, magenta, rosa, branco quente e frio).
+- **Suas cores:** a sua paleta, com nome. O **+** ao lado do código guarda a cor atual nela; a lista fica no fim da aba Cenas. **Mudar uma cor da paleta muda também nas cenas que usam ela.**
+- **Qualquer cor:** o seletor do Mac (o círculo grande) ou o código digitado: `#e8e3d1`, `e8e3d1`, `#abc`, `rgb(232, 227, 209)` ou `232 227 209`.
+
+Na luz, a cor define o **tom** e a intensidade define o **brilho**: toda cor vai pro refletor no brilho máximo, então o navy da Omissão vira um azul de palco, e não um quase apagado. A bolinha **na luz** mostra como a cor sai no refletor. O branco (W) e o âmbar (A) dos refletores RGBW/RGBWA são calculados sozinhos a partir da cor; nas ribaltas W08 (só RGB), os brancos e cremes saem da mistura de R, G e B.
+
+## Painel ao vivo (iPad, celular)
+
+Pra operar a luz na mão, do palco ou da mesa: botão **Painel** na barra de cima (ou ⌘P no app), ou pelo **iPad/celular na mesma Wi-Fi**.
+
+- **Cenas:** toca qualquer cena.
+- **Ajuste ao vivo:** escolhe *onde* (Todos, um grupo ou uma ribalta) e toca numa **cor** (Cor 1 ou Cor 2/fundo), num **efeito**, no **ritmo** ou na **intensidade**. Entra **por cima** da cena que está rodando, só ali (um pontinho marca onde tem ajuste). *Soltar este* / *Soltar tudo* voltam pra cena; tocar uma cena também solta. *Salvar como cena* transforma o que está no ar (cena + ajustes) numa cena nova.
+- **Botões gerais:** GO, Voltar, Flash e Strobo (enquanto segura), Blackout, Soltar tudo, Master (fader), Tap, Automático/Manual.
+
+**No iPad:** em *Ajustes → Painel ao vivo* aparecem o **código**, os endereços e um **QR code**. Aponta a câmera do iPad pro QR (já entra com o código) ou abre o endereço no Safari e digita o código. Pra virar app: *Compartilhar → Adicionar à Tela de Início*. No show, deixa o iPad com o *Bloqueio Automático* em *Nunca*.
+
+**Segurança:** só este Mac e quem tem o código controlam a luz. *Trocar código* desconecta os aparelhos; desmarcar *Deixar abrir pela rede Wi-Fi* fecha o acesso de fora. Se o macOS perguntar se o app pode aceitar conexões da rede, é *Permitir* (senão o iPad não acha o Mac). O endereço com IP pode mudar quando o Mac troca de rede: o QR de Ajustes sempre mostra o atual.
+
+## Atalhos (palco)
+
+| Tecla | O que faz |
+|---|---|
+| `1`–`9`, `0` | toca a cena (no Manual; com *Gravar* e o Reaper tocando, grava a cue) |
+| `Espaço` / `→` | GO: próxima cue da música |
+| `←` | cue anterior |
+| `F` (segurando) | flash |
+| `S` (segurando) | strobo |
+| `B` | blackout |
+| `T` | tap tempo |
+| `A` | volta pro automático |
+
+## Controlador MIDI
+
+Em **Ajustes → Controlador MIDI**: escolhe a ação (uma cena, GO, voltar, blackout, flash, strobo, tap, automático ou master), clica em *Aprender* e aperta o pad/tecla/pedal (ou mexe no fader, pro master). Funciona com qualquer controlador USB-MIDI, com a página aberta no Chrome.
+
+## Ligar o Reaper (uma vez)
+
+*Preferences → Control/OSC/web → Add → Web browser interface*, porta 8080, sem senha (é a mesma configuração do MI Visual Studio, e os dois funcionam juntos). Cada música do show é uma **região** com o nome dela. As cues contam a partir do começo da região; se a primeira batida não cai bem no começo, ajusta o *Tempo 1* da música.
+
+## Interface DMX (Enttec Open DMX)
+
+A Open DMX não tem processador: é um conversor USB-serial (chip FTDI), e quem monta o sinal DMX quadro a quadro é o computador. Quem faz isso é o `native/dmxout.c` (BREAK, MAB e os 512 canais a 250000 baud, ~40 quadros por segundo).
+
+- O macOS reconhece o FTDI sozinho; a interface aparece como `cu.usbserial-…`. Em **Ajustes**, *Automático* pega a primeira que achar.
+- Pode plugar e tirar com o app aberto: ele reconecta sozinho.
+- Sem interface, tudo funciona igual e a luz aparece só no palco da tela (simulação).
+- Se a interface aparece como “mandando” mas os refletores não respondem, liga *Outro jeito de fazer o BREAK* nos Ajustes (alguns clones precisam).
+- Os refletores precisam estar em **modo DMX** (no display: `A001`, `d001`…), com o número de canais igual ao do perfil.
+
+## Estrutura
+
+```
+electron/main.mjs     o app: janela, menu, confirmação ao fechar, sobe o servidor por dentro
+build/                ícone do app (icone.svg → icon.icns com npm run build:icone)
+server.mjs            modo navegador (npm start)
+lib/servidor.mjs      servidor local: guarda o show, API, ao vivo (SSE), serve a tela
+lib/motor.mjs         motor de luz: 40 quadros/s, cenas, fades, cues, master/blackout/flash/strobo
+lib/dmx.mjs           cuida do native/dmxout: acha a interface, reconecta
+lib/reaper.mjs        lê posição e regiões da interface web do Reaper (~20×/s)
+lib/dados.mjs         lê, valida e grava data/*.json (exemplo na primeira vez)
+native/dmxout.c       saída Open DMX (FTDI) no macOS; recebe os 512 canais pelo stdin
+public/comum.js       perfis, cores, efeitos e a conta cena → DMX (servidor e tela usam o mesmo)
+public/app.js         tela: palco, botoeira, barra ao vivo, teclado
+public/aba-*.js       abas Show, Cenas, Músicas, Patch, Ajustes
+public/midi.js        controlador MIDI (Web MIDI)
+public/painel.*       painel ao vivo (iPad, celular, janela do app)
+public/vendor/        qrcode.mjs (QR code do painel, MIT)
+public/styles.css     tokens e componentes da identidade (iguais aos do mi-visual-studio)
+data/patch.json       refletores, grupos e perfis
+data/cenas.json       cenas (a ordem é a da botoeira)
+data/musicas.json     repertório e cues
+data/ajustes.json     interface DMX, Reaper, cena de espera, mapa MIDI
+data/cores.json       a sua paleta de cores
+```
+
+O motor roda no **servidor**, não no navegador: assim a luz não engasga se a aba do Chrome ficar em segundo plano. A tela só mostra e manda comandos.
+
+## Identidade visual
+
+Segue o guia em `~/memorias-idoneas-identidade/GUIA-DE-IDENTIDADE.md`, com os mesmos tokens e componentes do `mi-visual-studio`: fundo Funeral, texto Diagnóstico, rótulos em Avant Garde Demi caixa alta, títulos com letras misturadas e destaque por inversão creme/preto.
+
+> ⚠️ **Licença da fonte:** a ITC Avant Garde é comercial. Aqui ela só roda localmente, para uso da banda.

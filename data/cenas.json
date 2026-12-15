@@ -1,0 +1,310 @@
+{
+  "cenas": [
+    {
+      "id": "funeral",
+      "nome": "Funeral",
+      "fade": 2,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "respirar",
+          "corA": "#e8e3d1",
+          "corB": "#000000",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 8,
+          "intensidade": 1,
+          "fundo": 0.35,
+          "espalhar": 0.5,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "diagnostico",
+      "nome": "Diagnóstico",
+      "fade": 1.5,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "fixo",
+          "corA": "#e8e3d1",
+          "corB": "#000000",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 1,
+          "intensidade": 1,
+          "fundo": 0,
+          "espalhar": 0.5,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "omissao",
+      "nome": "Omissão",
+      "fade": 2,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "onda",
+          "corA": "#1f3358",
+          "corB": "#5d7093",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 8,
+          "intensidade": 1,
+          "fundo": 0,
+          "espalhar": 1,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "ouro-na-mata",
+      "nome": "Ouro na mata",
+      "fade": 1,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "perseguir",
+          "corA": "#e0ad47",
+          "corB": "#475f44",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 1,
+          "intensidade": 1,
+          "fundo": 0.35,
+          "espalhar": 0.5,
+          "rastro": 1,
+          "direcao": "vaivem",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "terracota",
+      "nome": "Terracota",
+      "fade": 0.5,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "pulso",
+          "corA": "#d27c41",
+          "corB": "#ae8039",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 1,
+          "intensidade": 1,
+          "fundo": 0.25,
+          "espalhar": 0,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "faiscas",
+      "nome": "Faíscas",
+      "fade": 1,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "faiscas",
+          "corA": "#e8e3d1",
+          "corB": "#1f3358",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 0.5,
+          "intensidade": 1,
+          "fundo": 0.4,
+          "espalhar": 0.5,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.35,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "refrao",
+      "nome": "Refrão",
+      "fade": 0,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "alternar",
+          "corA": "#e0ad47",
+          "corB": "#d27c41",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 1,
+          "intensidade": 1,
+          "fundo": 0,
+          "espalhar": 0.5,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "centro",
+      "nome": "Do centro",
+      "fade": 0.5,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "perseguir",
+          "corA": "#e8e3d1",
+          "corB": "#5d7093",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 0.5,
+          "intensidade": 1,
+          "fundo": 0.2,
+          "espalhar": 0.5,
+          "rastro": 0,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "centro",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "strobo",
+      "nome": "Strobo",
+      "fade": 0,
+      "camadas": [
+        {
+          "alvo": "todos",
+          "efeito": "strobo",
+          "corA": "#ffffff",
+          "corB": "#000000",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 0.25,
+          "intensidade": 1,
+          "fundo": 0,
+          "espalhar": 0.5,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "normal",
+          "unidade": "refletor"
+        }
+      ]
+    },
+    {
+      "id": "escuro",
+      "nome": "Escuro",
+      "fade": 1.5,
+      "camadas": []
+    },
+    {
+      "id": "99fef71c80",
+      "nome": "Cena 11",
+      "fade": 1,
+      "camadas": [
+        {
+          "alvo": "3ae666cd29",
+          "efeito": "onda",
+          "corA": "#d27c41",
+          "corB": "#ff0000",
+          "cores": [
+            "#e0ad47",
+            "#d27c41",
+            "#5d7093"
+          ],
+          "ritmo": 1,
+          "intensidade": 0.74,
+          "fundo": 0,
+          "espalhar": 0.55,
+          "rastro": 1,
+          "direcao": "ida",
+          "duracao": 0.3,
+          "densidade": 0.3,
+          "transicao": 0.5,
+          "saturacao": 1,
+          "ordem": "centro",
+          "unidade": "segmento"
+        }
+      ]
+    }
+  ]
+}
