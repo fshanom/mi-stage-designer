@@ -113,7 +113,7 @@ A saída DMX (`native/dmxout`) é compilada pelo `clang` das Command Line Tools 
 
 1. **Patch:** cadastra os refletores, o perfil de cada um (quantos canais e em que ordem), o endereço DMX e o grupo (Frente, Fundo, Ribalta…). Vem um exemplo pronto pra apagar ou ajustar. Se o perfil do seu refletor não estiver nos genéricos, copia um parecido e ajusta pelo manual dele.
 2. **Cenas:** cada cena tem camadas; cada camada acende um grupo com um efeito e as cores da identidade. A ordem da lista é a ordem dos botões no palco (teclas `1` a `0`).
-3. **Músicas:** uma por música do show, com o BPM e a região do Reaper de mesmo nome. *Do Reaper* cria todas de uma vez a partir das regiões.
+3. **Músicas:** com o MI Playback Manager aberto, o setlist dele aparece aqui sozinho, na mesma ordem, com BPM, duração e o aviso *Sem luz* no que falta programar. A ordem e as músicas só mudam no MI Playback; as cues são daqui e ficam presas à música (pelo identificador da região): reordenar, trocar de setlist ou renomear a região não apaga a luz. Quem sai do setlist vai pra *Fora do setlist*, com as cues. O BPM acompanha o Reaper até você mudar ele aqui. *Sincronizar* busca o setlist na hora e avisa se o MI Playback não responder. Sem o MI Playback, *Do Reaper* cria as músicas a partir das regiões.
 4. **Cues:** a cena que entra em cada ponto da música. Dá pra criar na mão (*Cue aqui*) ou **gravar**: liga *Gravar*, dá play no Reaper e toca as cenas no tempo. Cada toque vira uma cue na batida mais próxima.
 5. **No show:** modo **Automático**. O Reaper toca, cada região puxa a sua música e as cues entram sozinhas, com os efeitos no tempo dela. Pra assumir na mão, é só tocar uma cena (vai pro **Manual**); `A` volta pro automático.
 
@@ -183,7 +183,14 @@ Em **Ajustes → Controlador MIDI**: escolhe a ação (uma cena, GO, voltar, bla
 
 ## Ligar o Reaper (uma vez)
 
-*Preferences → Control/OSC/web → Add → Web browser interface*, porta 8080, sem senha (é a mesma configuração do MI Visual Studio, e os dois funcionam juntos). Cada música do show é uma **região** com o nome dela. As cues contam a partir do começo da região; se a primeira batida não cai bem no começo, ajusta o *Tempo 1* da música.
+**Pela MI Show (MIDI), com o MI Playback Manager aberto.** É o jeito principal: o Reaper manda o clock e o MI Playback conta a música, a próxima e a pausa.
+
+1. *Configuração de Áudio e MIDI → Estúdio MIDI → Driver IAC*: cria a porta **MI Show**.
+2. Reaper, *Preferences → MIDI Devices*: saída MI Show habilitada com *Send clock/SPP*; entrada MI Show desligada.
+
+A cena da cue **fica** quando o show é pausado; parado, entra a cena de *Entre as músicas*. O status e o liga/desliga ficam em **Ajustes → Reaper**.
+
+**Pela interface web, de reserva.** Entra sozinha quando o MI Playback não está aberto (aqui pausa e parada são iguais). Ela também é quem manda o play e a posição a partir da aba Letras. *Preferences → Control/OSC/web → Add → Web browser interface*, porta 8080, sem senha (é a mesma configuração do MI Visual Studio, e os dois funcionam juntos). Cada música do show é uma **região** com o nome dela. As cues contam a partir do começo da região; se a primeira batida não cai bem no começo, ajusta o *Tempo 1* da música.
 
 ## Interface DMX (Enttec Open DMX)
 
@@ -204,8 +211,13 @@ server.mjs            modo navegador (npm start)
 lib/servidor.mjs      servidor local: guarda o show, API, ao vivo (SSE), serve a tela
 lib/motor.mjs         motor de luz: 40 quadros/s, cenas, fades, cues, master/blackout/flash/strobo
 lib/dmx.mjs           cuida do native/dmxout: acha a interface, reconecta
+lib/fonte-show.mjs    escolhe de onde vem o show: MI Show (MIDI) ou interface web
+lib/midi-show.mjs     lê a MI Show: clock, SPP e as mensagens do MI Playback
+lib/repertorio.mjs    o setlist do MI Playback vira o repertório (nunca apaga música nem cue)
 lib/reaper.mjs        lê posição e regiões da interface web do Reaper (~20×/s)
 lib/dados.mjs         lê, valida e grava data/*.json (exemplo na primeira vez)
+native/midiin.c       entrada MIDI (CoreMIDI)
+scripts/espiar-midi.mjs  mostra o que chega na MI Show (npm run espiar-midi)
 native/dmxout.c       saída Open DMX (FTDI) no macOS; recebe os 512 canais pelo stdin
 public/comum.js       perfis, cores, efeitos e a conta cena → DMX (servidor e tela usam o mesmo)
 public/app.js         tela: palco, botoeira, barra ao vivo, teclado
@@ -217,6 +229,7 @@ public/styles.css     tokens e componentes da identidade (iguais aos do mi-visua
 data/patch.json       refletores, grupos e perfis
 data/cenas.json       cenas (a ordem é a da botoeira)
 data/musicas.json     repertório e cues
+data/setlist.json     o último setlist recebido do MI Playback
 data/ajustes.json     interface DMX, Reaper, cena de espera, mapa MIDI
 data/cores.json       a sua paleta de cores
 ```

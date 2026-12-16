@@ -20,7 +20,7 @@ test('visual integrado: migração, relógio único, cenas vinculadas, persistê
   });
   await new Promise(r => reaper.listen(0, '127.0.0.1', r));
   await fs.writeFile(path.join(dataDir, 'ajustes.json'), JSON.stringify({
-    dmx: { porta: 'nenhuma' }, reaper: { ativo: true, porta: reaper.address().port }
+    dmx: { porta: 'nenhuma' }, reaper: { ativo: true, midi: false, porta: reaper.address().port }
   }));
   const opcoes = { porta: 0, dataDir, nativeDir: path.join(raiz, 'native'), publicDir: path.join(raiz, 'public') };
   let srv;

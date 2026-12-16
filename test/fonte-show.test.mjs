@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { juntarFontes } from '../lib/fonte-show.mjs';
+import { criarMotor } from '../lib/motor.mjs';
+
+const R = nome => [{ nome, id: '1', inicio: 0, fim: 60 }];
+const mundo = () => {
+  const m = { vivo: true, tocando: true, pausado: false, posicao: 10, regioes: R('Pelo MIDI'), proxima: null, aviso: null, erro: null };
+  const w = { conectado: true, erro: null, tocando: true, posicao: 20, regioes: R('Pela web') };
+  let ligado = true;
+  const fonte = juntarFontes({
+    midi: { estado: () => m }, web: { estado: w, posicaoAgora: () => w.posicao, comando() {} }, midiLigado: () => ligado
+  });
+  return { m, w, fonte, ligar: v => { ligado = v; } };
+};
+
+test('a MI Show manda; sem ela, entra a web; sem as duas, diz o que falta', () => {
+  const { m, w, fonte, ligar } = mundo();
+  assert.deepEqual([fonte.estado.via, fonte.posicaoAgora(), fonte.regiaoEm(10).nome], ['midi', 10, 'Pelo MIDI']);
+  ligar(false);
+  assert.deepEqual([fonte.estado.via, fonte.posicaoAgora()], ['web', 20]);
+  ligar(true);
+  m.vivo = false; m.erro = 'Nada chegando do MI Playback.';
+  assert.deepEqual([fonte.estado.via, fonte.estado.erro, fonte.regiaoEm(20).nome], ['web', null, 'Pela web']);
+  w.conectado = false; w.erro = 'porta';
+  assert.deepEqual([fonte.estado.conectado, fonte.estado.erro], [false, 'Nada chegando do MI Playback.']);
+});
+
+test('sem saber a posição, não inventa música', () => {
+  const { m, fonte } = mundo();
+  m.posicao = null;
+  assert.equal(fonte.regiaoEm(fonte.posicaoAgora()), null);
+});
+
+test('luz: pausa mantém a cena da cue, parada vai pra de espera', async () => {
+  const { m, fonte } = mundo();
+  fonte.configurar = () => {};
+  const cena = id => ({ id, nome: id, fade: 0, camadas: [] });
+  const dados = {
+    versao: 1, patch: { fixtures: [], perfis: [], grupos: [] }, cenas: [cena('verso'), cena('espera')],
+    ajustes: { cenaEspera: 'espera', corFlash: '#ffffff' },
+    musicas: [{ id: 'a', nome: 'Pelo MIDI', regiao: 'Pelo MIDI', bpm: 120, offset: 0, cues: [{ id: 'q', tempo: 5, cena: 'verso' }] }]
+  };
+  const motor = criarMotor({ dados, reaper: fonte, dmx: { estado: {}, configurar() {}, enviar() {} } });
+  const quadro = () => new Promise(r => setTimeout(r, 60));
+  try {
+    await quadro(); assert.equal(motor.publico().cena, 'verso');
+    Object.assign(m, { tocando: false, pausado: true });
+    await quadro(); assert.equal(motor.publico().cena, 'verso');
+    m.pausado = false;
+    await quadro(); assert.equal(motor.publico().cena, 'espera');
+  } finally { motor.parar(); }
+});

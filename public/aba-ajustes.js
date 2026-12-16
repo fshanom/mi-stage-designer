@@ -74,7 +74,10 @@ function textoDmx(d) {
 function textoReaper(r) {
   if (!r) return '';
   if (!r.conectado) return esc(r.erro || 'Desligado.');
-  return r.tocando ? `Tocando${r.regiao ? `: ${esc(r.regiao)}` : ' (fora de uma região)'}.` : 'Conectado, parado.';
+  const via = r.via === 'midi' ? ' Pela MI Show (MIDI).' : ' Pela interface web (reserva).';
+  const oque = r.tocando ? `Tocando${r.regiao ? `: ${esc(r.regiao)}` : ' (fora de uma região)'}.`
+    : r.pausado ? `Pausado${r.regiao ? `: ${esc(r.regiao)}` : ''}.` : 'Conectado, parado.';
+  return `${oque}${via}${r.aviso ? `<br>${esc(r.aviso)}` : ''}`;
 }
 
 export function render() {
@@ -121,9 +124,12 @@ export function render() {
       <p class="dica" id="aj-reaper-texto">${textoReaper(v?.reaper)}</p>
       <div class="row">
         <label class="check cresce"><input type="checkbox" id="aj-reaper-ativo"${a.reaper.ativo ? ' checked' : ''} /> <span>Seguir o Reaper</span></label>
-        <label class="row"><span class="rotulo">Porta</span><input class="campo sm num" type="number" min="1" max="65535" id="aj-reaper-porta" value="${a.reaper.porta}" /></label>
+        <label class="row"><span class="rotulo">Porta web</span><input class="campo sm num" type="number" min="1" max="65535" id="aj-reaper-porta" value="${a.reaper.porta}" /></label>
       </div>
-      <p class="dica">Igual ao MI Visual Studio (dá pra usar os dois juntos): no Reaper, <em>Preferences → Control/OSC/web → Add → Web browser interface</em>, porta 8080, sem senha. Cada música do show é uma região com o nome dela.</p>
+      <label class="check"><input type="checkbox" id="aj-reaper-midi"${a.reaper.midi ? ' checked' : ''} />
+        <span>Usar a MI Show (MIDI)<br><span class="dica">O MI Playback Manager conta a música, a pausa e o setlist, e o Reaper manda o clock. Precisa da porta <em>MI Show</em> no Driver IAC.</span></span>
+      </label>
+      <p class="dica">Reserva, pra quando o MI Playback não está aberto: no Reaper, <em>Preferences → Control/OSC/web → Add → Web browser interface</em>, porta 8080, sem senha. Cada música do show é uma região com o nome dela.</p>
     </section>
 
     <section class="card">
@@ -183,6 +189,7 @@ painel.addEventListener('change', e => {
   if (el.id === 'aj-porta') a.dmx.porta = el.value;
   else if (el.id === 'aj-quebra') a.dmx.quebraBaud = el.checked;
   else if (el.id === 'aj-reaper-ativo') a.reaper.ativo = el.checked;
+  else if (el.id === 'aj-reaper-midi') a.reaper.midi = el.checked;
   else if (el.id === 'aj-reaper-porta') {
     const n = Math.round(Number(el.value));
     if (!(n >= 1 && n <= 65535)) { el.value = a.reaper.porta; return; }

@@ -1,6 +1,7 @@
 // Aba Show: o que está tocando, as cues da música e o repertório.
-import { estado, acao, esc, cenaPorId, musicaPorId, emitir } from './base.js';
+import { estado, acao, esc, cenaPorId, musicaPorId, emitir, repertorio } from './base.js';
 import { icone } from './icones.js';
+import { htmlSync } from './sincronizar.js';
 import { corDaCena, formatarTempo, formatarCompasso } from './comum.js';
 
 const painel = document.getElementById('painel-show');
@@ -27,6 +28,20 @@ function htmlCues(m) {
   }).join('');
 }
 
+function htmlRepertorio() {
+  const { nome, recebido, dentro, fora } = repertorio();
+  const linha = (m, prefixo, extra) => `
+          <button class="item-lista" data-musica="${esc(m.id)}">
+            <span class="item-nome">${prefixo}${esc(m.nome)}<small>${[`${m.bpm} BPM`, m.cues.length ? `${m.cues.length} cue${m.cues.length === 1 ? '' : 's'}` : 'sem luz', ...extra].filter(Boolean).map(esc).join(' · ')}</small></span>
+            <span class="chip-status" data-a-seguir hidden>A seguir</span>
+            <span class="chip-status" data-no-reaper hidden>No Reaper</span>
+          </button>`;
+  if (!recebido) return fora.map((m, i) => linha(m, `${i + 1}. `, [])).join('') || '<div class="vazio">Vazio.</div>';
+  return `<span class="dica">${esc(nome)}, do MI Playback</span>`
+    + (dentro.map(({ m, item }, i) => linha(m, `${i + 1}. `, [item.pular ? 'pula' : '', item.fim === 'segue' ? 'emenda' : '', item.nota])).join('') || '<div class="vazio">Esse setlist ainda está vazio no MI Playback.</div>')
+    + (fora.length ? `<span class="dica">Fora do setlist</span>${fora.map(m => linha(m, '', [])).join('')}` : '');
+}
+
 export function render() {
   const { musicas } = estado.dados;
   const m = musicaAtual();
@@ -34,7 +49,7 @@ export function render() {
 
   painel.innerHTML = `
     ${!musicas.length ? `
-      <div class="aviso"><strong>Comece pelo repertório</strong>Cadastra as músicas na aba Músicas (ou importa as regiões do Reaper). Cada música tem as suas cues: a cena que entra em cada momento.</div>` : ''}
+      <div class="aviso"><strong>Comece pelo repertório</strong>Abre o MI Playback Manager: o setlist dele aparece aqui sozinho. Também dá pra cadastrar na aba Músicas. Cada música tem as suas cues: a cena que entra em cada momento.</div>` : ''}
 
     <section class="card">
       <div class="sec-head">
@@ -59,12 +74,9 @@ export function render() {
 
     <section class="card">
       <div class="sec-head"><span class="rotulo">Repertório</span><button class="btn fantasma sm" data-editar-musicas>${icone('pencil', 13)} Editar</button></div>
+      ${htmlSync()}
       <div id="show-setlist" class="stack">
-        ${musicas.map((x, i) => `
-          <button class="item-lista" data-musica="${esc(x.id)}">
-            <span class="item-nome">${i + 1}. ${esc(x.nome)}<small>${x.bpm} BPM · ${x.cues.length} cue${x.cues.length === 1 ? '' : 's'}</small></span>
-            <span class="chip-status" data-no-reaper hidden>No Reaper</span>
-          </button>`).join('') || '<div class="vazio">Vazio.</div>'}
+        ${htmlRepertorio()}
       </div>
     </section>`;
 
@@ -106,6 +118,7 @@ export function aoVivo(v) {
   painel.querySelectorAll('[data-musica]').forEach(el => {
     el.classList.toggle('no-ar', el.dataset.musica === v.musica);
     el.querySelector('[data-no-reaper]').hidden = el.dataset.musica !== v.musicaReaper;
+    el.querySelector('[data-a-seguir]').hidden = el.dataset.musica !== v.musicaProxima || v.musicaProxima === v.musicaReaper;
   });
   const fonte = document.getElementById('show-fonte');
   if (fonte) {

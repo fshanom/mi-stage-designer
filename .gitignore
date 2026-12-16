@@ -3,6 +3,8 @@ node_modules
 *.log
 # binário da saída DMX (é recompilado a partir do native/dmxout.c)
 native/dmxout
+# entrada MIDI (recompilada a partir do native/midiin.c)
+native/midiin
 # gravação pela metade e cópias de arquivo estragado
 data/*.tmp
 data/*.estragado-*

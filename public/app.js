@@ -7,6 +7,7 @@ import {
 import { hidratarIcones } from './icones.js';
 import { corDaCena, formatarTempo, formatarCompasso, prepararFixtures } from './comum.js';
 import { iniciarMidi, midiEstado } from './midi.js';
+import { marcarSync } from './sincronizar.js';
 import * as show from './aba-show.js';
 import * as cenas from './aba-cenas.js';
 import * as musicas from './aba-musicas.js';
@@ -191,7 +192,7 @@ function atualizarTopo(v) {
 
   const r = v.reaper;
   status($('#status-reaper'), r.tocando ? 'on' : r.conectado ? 'meio' : '',
-    r.conectado ? (r.tocando ? `Reaper tocando${r.regiao ? `: ${r.regiao}` : ''}` : 'Reaper conectado, parado') : `Reaper: ${r.erro || 'desligado'}`);
+    r.conectado ? (r.tocando ? `Reaper tocando${r.regiao ? `: ${r.regiao}` : ''}` : r.pausado ? 'Reaper pausado' : 'Reaper conectado, parado') + (r.aviso ? ` · ${r.aviso}` : '') : `Reaper: ${r.erro || 'desligado'}`);
   const d = v.dmx;
   status($('#status-dmx'), d.estado === 'enviando' ? 'on' : d.estado === 'erro' ? 'erro' : '',
     d.estado === 'enviando' ? `DMX saindo por ${d.porta}` : `DMX: ${d.erro || 'desligado (só simulação na tela)'}`);
@@ -252,6 +253,7 @@ function conectarAoVivo() {
     marcarBotoeira(v);
     atualizarTopo(v);
     for (const aba of Object.values(ABAS)) aba.aoVivo?.(v);
+    marcarSync(v);
   };
   es.onerror = () => {
     if (!avisouQueda) toast('Sem conexão com o servidor. Ele está aberto?', true);

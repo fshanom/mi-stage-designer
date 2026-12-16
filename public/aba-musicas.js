@@ -1,6 +1,7 @@
 // Aba Músicas: o repertório (ordem do show), a região do Reaper de cada uma e as cues.
-import { estado, salvar, acao, api, esc, novoId, musicaPorId, cenaPorId, toast } from './base.js';
+import { estado, salvar, acao, api, esc, novoId, musicaPorId, cenaPorId, toast, repertorio, noSetlist } from './base.js';
 import { icone } from './icones.js';
+import { htmlSync } from './sincronizar.js';
 import { corDaCena, formatarTempo, formatarCompasso } from './comum.js';
 
 const painel = document.getElementById('painel-musicas');
@@ -18,12 +19,34 @@ async function buscarRegioes() {
   return regioes;
 }
 
-const regiaoDa = m => regioes.find(r => norm(r.nome) === norm(m.regiao)) || null;
+const regiaoDa = m => (m.guid && regioes.find(r => r.guid === m.guid)) || regioes.find(r => norm(r.nome) === norm(m.regiao)) || null;
 
 // ---------- Lista ----------
+const textoCues = m => `${m.cues.length} cue${m.cues.length === 1 ? '' : 's'}`;
+
+function htmlDoSetlist({ item, m }, i) {
+  const detalhes = [`${m.bpm} BPM`, item.dur ? formatarTempo(item.dur) : '', m.cues.length ? textoCues(m) : '', item.pular ? 'pula' : '', item.fim === 'segue' ? 'emenda' : '', item.nota].filter(Boolean);
+  return `
+        <div class="item-lista clicavel" data-editar="${esc(m.id)}"${item.pular ? ' style="opacity:.55"' : ''}>
+          <span class="item-nome">${i + 1}. ${esc(m.nome)}<small>${esc(detalhes.join(' · '))}</small></span>
+          ${m.cues.length ? '' : '<span class="chip-status">Sem luz</span>'}
+          <span class="chip-status" data-no-reaper="${esc(m.id)}" hidden>No Reaper</span>
+        </div>`;
+}
+
 function renderLista() {
-  const lista = estado.dados.musicas;
+  const rep = repertorio();
+  const lista = rep.fora;
+  const temSetlist = rep.recebido;
+  const unicas = [...new Set(rep.dentro.filter(x => !x.item.pular).map(x => x.m))];
+  const comLuz = unicas.filter(m => m.cues.length).length;
   painel.innerHTML = `
+    ${htmlSync()}
+    ${temSetlist ? `
+    <div class="sec-head"><span class="rotulo">${esc(rep.nome)} · MI Playback</span>${unicas.length ? `<span class="chip-status${comLuz === unicas.length ? ' forte' : ''}">${comLuz} de ${unicas.length} com luz</span>` : ''}</div>
+    <div class="stack">${rep.dentro.map(htmlDoSetlist).join('') || '<div class="vazio">Esse setlist ainda está vazio. Adiciona as músicas no MI Playback e elas aparecem aqui.</div>'}</div>
+    <p class="dica">A ordem e as músicas vêm do MI Playback e mudam aqui sozinhas. As cues são daqui: sair do setlist não apaga nada.</p>
+    ${lista.length ? '<div class="sec-head"><span class="rotulo">Fora do setlist</span></div>' : ''}` : ''}
     <div class="row quebra">
       <button class="btn primario" data-a="nova">${icone('plus', 14)} Nova música</button>
       <button class="btn secundario" data-a="importar" title="Cria uma música pra cada região do Reaper que ainda não tem">${icone('download', 14)} Do Reaper</button>
@@ -32,16 +55,16 @@ function renderLista() {
       ${lista.map((m, i) => `
         <div class="item-lista clicavel" data-editar="${esc(m.id)}">
           <span class="item-nome">${i + 1}. ${esc(m.nome)}
-            <small>${m.bpm} BPM · ${m.cues.length} cue${m.cues.length === 1 ? '' : 's'}${norm(m.regiao) !== norm(m.nome) ? ` · região “${esc(m.regiao)}”` : ''}</small>
+            <small>${m.bpm} BPM · ${textoCues(m)}${norm(m.regiao) !== norm(m.nome) ? ` · região “${esc(m.regiao)}”` : ''}</small>
           </span>
           <span class="chip-status" data-no-reaper="${esc(m.id)}" hidden>No Reaper</span>
           <span class="acoes">
             <button class="btn" data-a="subir" data-id="${esc(m.id)}" title="Subir" ${i === 0 ? 'disabled' : ''}>${icone('chevron-up', 14)}</button>
             <button class="btn" data-a="descer" data-id="${esc(m.id)}" title="Descer" ${i === lista.length - 1 ? 'disabled' : ''}>${icone('chevron-down', 14)}</button>
           </span>
-        </div>`).join('') || '<div class="vazio">Nenhuma música ainda.</div>'}
+        </div>`).join('') || (temSetlist ? '' : '<div class="vazio">Nenhuma música ainda. Abre o MI Playback: o setlist dele aparece aqui.</div>')}
     </div>
-    <div class="aviso"><strong>Como liga com o Reaper</strong>Cada música do show é uma <em>região</em> no Reaper, com o mesmo nome (igual no MI Visual Studio). Quando o Reaper toca dentro da região, as cues dessa música entram sozinhas, contadas a partir do começo da região.</div>`;
+    <div class="aviso"><strong>Como liga com o Reaper</strong>Cada música do show é uma <em>região</em> no Reaper. As do setlist do MI Playback entram sozinhas e aguentam mudar de nome lá; as outras são ligadas pelo nome. Quando o Reaper toca dentro da região, as cues dessa música entram sozinhas, contadas a partir do começo da região.</div>`;
   if (estado.vivo) aoVivo(estado.vivo);
 }
 
@@ -84,6 +107,32 @@ function htmlCues(m) {
     </div>`).join('');
 }
 
+function htmlRegiao(m) {
+  // Com a MI Show dá pra escolher a região de verdade; sem ela, só pelo nome
+  if (!regioes.some(r => r.guid)) {
+    return `<input class="campo sm" data-c="regiao" value="${esc(m.regiao)}" list="mus-regioes" maxlength="200" />
+        <datalist id="mus-regioes">${regioes.map(r => `<option value="${esc(r.nome)}"></option>`).join('')}</datalist>`;
+  }
+  const atual = regiaoDa(m);
+  return `<select class="campo sm" data-c="guid">
+          ${atual ? '' : `<option value="" selected>${esc(m.regiao)} (não está neste projeto)</option>`}
+          ${regioes.filter(r => r.guid).map(r => `<option value="${esc(r.guid)}"${r === atual ? ' selected' : ''}>${esc(r.nome)}</option>`).join('')}
+        </select>`;
+}
+
+/** Passa a música pra outra região. Se já havia uma vazia lá, ela sai; com cues, não mexe. */
+function trocarRegiao(m, guid) {
+  const r = regioes.find(x => x.guid === guid);
+  if (!r) return false;
+  const lista = estado.dados.musicas;
+  const outras = lista.filter(x => x !== m && regiaoDa(x) === r);
+  const comCues = outras.find(x => x.cues.length);
+  if (comCues) { toast(`"${comCues.nome}" já usa essa região e tem cues.`, true); return false; }
+  outras.forEach(x => lista.splice(lista.indexOf(x), 1));
+  Object.assign(m, { guid: r.guid, regiao: r.nome });
+  return true;
+}
+
 function renderEditor(m) {
   painel.innerHTML = `
     <button class="btn fantasma sm voltar" data-a="voltar">${icone('arrow-left', 14)} Todas as músicas</button>
@@ -91,8 +140,7 @@ function renderEditor(m) {
     <section class="card">
       <input class="campo campo-titulo" data-c="nome" value="${esc(m.nome)}" maxlength="80" aria-label="Nome da música" />
       <label class="campo-rotulado"><span class="rotulo">Região no Reaper</span>
-        <input class="campo sm" data-c="regiao" value="${esc(m.regiao)}" list="mus-regioes" maxlength="200" />
-        <datalist id="mus-regioes">${regioes.map(r => `<option value="${esc(r.nome)}"></option>`).join('')}</datalist>
+        ${htmlRegiao(m)}
       </label>
       <div class="grid-2">
         <label class="campo-rotulado"><span class="rotulo">BPM</span>
@@ -120,7 +168,9 @@ function renderEditor(m) {
       <div class="stack" id="mus-cues">${htmlCues(m)}</div>
     </section>
 
-    <button class="btn perigo sm" data-a="apagar" style="align-self:flex-start">${icone('trash', 13)} Apagar música</button>`;
+    ${noSetlist(m.id)
+      ? (m.cues.length ? `<button class="btn perigo sm" data-a="limpar-cues" style="align-self:flex-start">${icone('trash', 13)} Apagar as cues</button>` : '')
+      : `<button class="btn perigo sm" data-a="apagar" style="align-self:flex-start">${icone('trash', 13)} Apagar música</button>`}`;
   if (estado.vivo) aoVivo(estado.vivo);
 }
 
@@ -145,14 +195,14 @@ painel.addEventListener('input', e => {
   if (!el || !m) return;
   const campo = el.dataset.c;
   if (campo === 'nome') {
-    const acompanha = norm(m.regiao) === norm(m.nome);
+    const acompanha = !m.guid && norm(m.regiao) === norm(m.nome);
     m.nome = el.value;
     if (acompanha) {
       m.regiao = el.value; // a região segue o nome enquanto forem iguais
       const r = painel.querySelector('[data-c="regiao"]');
       if (r) r.value = el.value;
     }
-  } else if (campo === 'regiao') m.regiao = el.value;
+  } else if (campo === 'regiao') { m.regiao = el.value; m.guid = null; }
   else if (campo === 'bpm' || campo === 'offset') {
     const n = Number(el.value);
     if (!Number.isFinite(n)) return;
@@ -166,6 +216,11 @@ painel.addEventListener('change', e => {
   const m = musicaPorId(editando);
   if (!el || !m) return;
   const campo = el.dataset.c;
+  if (campo === 'guid') {
+    if (trocarRegiao(m, el.value)) salvar('musicas', 0);
+    render();
+    return;
+  }
   if (campo === 'regiao' || campo === 'bpm' || campo === 'offset') {
     redesenharCues(m); // compassos e linha do tempo mudam
     return;
@@ -209,8 +264,8 @@ painel.addEventListener('click', async e => {
     case 'importar': {
       const rs = await buscarRegioes();
       if (!estado.vivo?.reaper.conectado) { toast('O Reaper não está respondendo. Vê a porta nos Ajustes.', true); return; }
-      const novas = rs.filter(r => !lista.some(m2 => norm(m2.regiao) === norm(r.nome) || norm(m2.nome) === norm(r.nome)));
-      novas.forEach(r => lista.push({ id: novoId(), nome: r.nome, regiao: r.nome, bpm: 120, offset: 0, cues: [] }));
+      const novas = rs.filter(r => !lista.some(m2 => (r.guid && m2.guid === r.guid) || norm(m2.regiao) === norm(r.nome) || norm(m2.nome) === norm(r.nome)));
+      novas.forEach(r => lista.push({ id: novoId(), nome: r.nome, regiao: r.nome, guid: r.guid || null, bpm: r.bpm || 120, bpmRegiao: r.bpm || null, offset: 0, cues: [] }));
       if (novas.length) salvar('musicas');
       toast(novas.length ? `${novas.length} música${novas.length === 1 ? '' : 's'} do Reaper` : 'Todas as regiões já têm música');
       render();
@@ -218,9 +273,13 @@ painel.addEventListener('click', async e => {
     }
     case 'subir':
     case 'descer': {
-      const idx = lista.findIndex(x => x.id === b.dataset.id);
-      const para = idx + (b.dataset.a === 'subir' ? -1 : 1);
-      if (idx < 0 || para < 0 || para >= lista.length) return;
+      // só as de fora do setlist: a ordem das outras é a do MI Playback
+      const { fora } = repertorio();
+      const pos = fora.findIndex(x => x.id === b.dataset.id);
+      const vizinha = fora[pos + (b.dataset.a === 'subir' ? -1 : 1)];
+      if (pos < 0 || !vizinha) return;
+      const idx = lista.indexOf(fora[pos]);
+      const para = lista.indexOf(vizinha);
       [lista[idx], lista[para]] = [lista[para], lista[idx]];
       salvar('musicas');
       render();
@@ -270,6 +329,12 @@ painel.addEventListener('click', async e => {
       if (q) acao('cena', { id: q.cena });
       return;
     }
+    case 'limpar-cues':
+      if (!confirm(`Apagar as ${m.cues.length} cues de "${m.nome}"?`)) return;
+      m.cues = [];
+      salvar('musicas');
+      render();
+      return;
     case 'apagar':
       if (!confirm(`Apagar "${m.nome}" e as ${m.cues.length} cues dela?`)) return;
       lista.splice(lista.indexOf(m), 1);

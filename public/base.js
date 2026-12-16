@@ -112,6 +112,15 @@ export function montarTitulos() {
 
 // ---------- Atalhos de leitura ----------
 export const cenaPorId = id => estado.dados?.cenas.find(c => c.id === id) || null;
+/** Repertório: as músicas do setlist do MI Playback (na ordem de lá) e as que ficaram fora dele. */
+export function repertorio() {
+  const { musicas, setlist } = estado.dados;
+  const dentro = (setlist?.itens || []).map(item => ({ item, m: musicaPorId(item.musica) })).filter(x => x.m);
+  const ids = new Set(dentro.map(x => x.m.id));
+  return { nome: setlist?.nome || 'Setlist', recebido: Boolean(setlist?.nome), dentro, fora: musicas.filter(m => !ids.has(m.id)) };
+}
+export const noSetlist = id => Boolean(estado.dados?.setlist?.itens?.some(i => i.musica === id));
+
 export const musicaPorId = id => estado.dados?.musicas.find(m => m.id === id) || null;
 /** Nome do que uma camada acende: Todos, um grupo ou um refletor ('fx:<id>'). */
 export const grupoNome = id => {
