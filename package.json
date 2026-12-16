@@ -8,13 +8,15 @@
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
-    "app": "npm run build:dmx && electron .",
-    "build:app": "npm run build:dmx && electron-builder --mac --dir && codesign --force --deep --sign - \"dist/mac-arm64/MI Stage Designer.app\"",
+    "app": "npm run build:dmx && npm run build:encoder && electron .",
+    "build:app": "npm run build:dmx && npm run build:encoder && electron-builder --mac --dir && codesign --force --deep --sign - \"dist/mac-arm64/MI Stage Designer.app\"",
     "instalar": "npm run build:app && rm -rf \"/Applications/MI Stage Designer.app\" && cp -R \"dist/mac-arm64/MI Stage Designer.app\" /Applications/ && echo \"Instalado em /Applications/MI Stage Designer.app\"",
     "start": "node server.mjs",
     "build:dmx": "clang -O2 native/dmxout.c -o native/dmxout -lpthread",
+    "build:encoder": "clang -O2 -fobjc-arc native/mp4writer.m -o native/mp4writer -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO",
     "build:icone": "electron build/gerar-icone.cjs",
-    "check": "node --check server.mjs && node --check lib/servidor.mjs && node --check lib/motor.mjs && node --check lib/dados.mjs && node --check lib/dmx.mjs && node --check lib/reaper.mjs && node --check electron/main.mjs"
+    "check": "node --check server.mjs && node --check lib/servidor.mjs && node --check lib/motor.mjs && node --check lib/dados.mjs && node --check lib/dmx.mjs && node --check lib/reaper.mjs && node --check lib/visual.mjs && node --check lib/visual-vivo.mjs && node --check lib/importar-visual.mjs && node --check public/visual/integracao.js && node --check electron/main.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
     "electron": "^45.7.0",
@@ -33,9 +35,14 @@
       "electron/**",
       "lib/**",
       "public/**",
+      "visual/**",
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "native/mp4writer",
+        "to": "native/mp4writer"
+      },
       {
         "from": "native/dmxout",
         "to": "native/dmxout"
@@ -52,7 +59,8 @@
       "target": "dir",
       "category": "public.app-category.music",
       "icon": "build/icon.icns",
-      "identity": null
+      "identity": null,
+      "extendInfo": { "NSMicrophoneUsageDescription": "Reagir ao som ao vivo nos visuais do telão." }
     }
   }
 }

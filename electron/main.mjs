@@ -1,13 +1,19 @@
 // MI Stage Designer como app de Mac (Electron).
 // O servidor e o motor de luz rodam aqui dentro (o mesmo código do `npm start`);
 // a janela é a mesma tela, num Chromium próprio (o Web MIDI continua funcionando).
-import { app, BrowserWindow, Menu, dialog, powerSaveBlocker, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, dialog, powerSaveBlocker, screen, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { iniciarServidor } from '../lib/servidor.mjs';
 
 const NOME = 'MI Stage Designer';
 app.setName(NOME);
+// Desenvolvimento com show isolado também isola cache e trava de instância.
+if (!app.isPackaged && process.env.MI_DATA_DIR) {
+  const perfil = path.join(path.resolve(process.env.MI_DATA_DIR), 'electron');
+  fs.mkdirSync(perfil, { recursive: true });
+  app.setPath('userData', perfil);
+}
 
 // Uma cópia só: duas não podem mandar luz pela mesma interface
 if (!app.requestSingleInstanceLock()) {
@@ -24,7 +30,7 @@ const raiz = app.getAppPath();
 function pastas() {
   if (!app.isPackaged) {
     // Rodando do projeto (npm run app): usa o data/ e o native/ do projeto
-    return { dataDir: path.join(raiz, 'data'), nativeDir: path.join(raiz, 'native') };
+    return { dataDir: process.env.MI_DATA_DIR || path.join(raiz, 'data'), nativeDir: path.join(raiz, 'native') };
   }
   // App instalado: o show fica em ~/Library/Application Support/MI Stage Designer/show.
   // Na primeira vez, começa com o show que veio junto com o app.
@@ -65,8 +71,9 @@ function abrirJanela() {
 
   // Links do próprio app (o painel ao vivo) abrem numa janela do app; os de fora, no navegador padrão
   janela.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(srv.url)) {
-      abrirPainel(url);
+    if (new URL(url).origin === srv.url) {
+      if (new URL(url).pathname.startsWith('/visual/')) abrirTelao();
+      else abrirPainel(url);
       return { action: 'deny' };
     }
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
@@ -93,6 +100,40 @@ function abrirJanela() {
 }
 
 let painel = null;
+let telao = null;
+let bloqueioTelao = null;
+function abrirTelao(displayID) {
+  const principal = screen.getPrimaryDisplay();
+  const destino = screen.getAllDisplays().find(d => d.id === displayID)
+    || screen.getAllDisplays().find(d => d.id !== principal.id) || principal;
+  if (telao && !telao.isDestroyed()) {
+    if (displayID !== undefined) { telao.setFullScreen(false); telao.setBounds(destino.bounds); telao.setFullScreen(true); }
+    telao.focus();
+    return;
+  }
+  telao = new BrowserWindow({
+    title: 'MI Stage Designer · Telão',
+    ...destino.bounds, backgroundColor: '#000000', show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
+  });
+  telao.setMenuBarVisibility(false);
+  telao.loadURL(`${srv.url}/visual/?saida=1`);
+  telao.once('ready-to-show', () => {
+    telao.show();
+    if (destino.id !== principal.id) telao.setFullScreen(true);
+  });
+  telao.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  telao.webContents.on('will-navigate', e => e.preventDefault());
+  telao.webContents.on('render-process-gone', () => {
+    if (!saindo && telao && !telao.isDestroyed()) telao.loadURL(`${srv.url}/visual/?saida=1`);
+  });
+  bloqueioTelao = powerSaveBlocker.start('prevent-display-sleep');
+  telao.on('closed', () => {
+    telao = null;
+    if (bloqueioTelao !== null) powerSaveBlocker.stop(bloqueioTelao);
+    bloqueioTelao = null;
+  });
+}
 /** Painel ao vivo numa janela própria (a mesma página que abre no iPad). */
 function abrirPainel(url = `${srv.url}/painel`) {
   if (painel && !painel.isDestroyed()) {
@@ -121,7 +162,7 @@ function confirmarSaida() {
     defaultId: 0,
     cancelId: 0,
     message: `Fechar o ${NOME}?`,
-    detail: 'A luz apaga quando o app fecha.'
+    detail: 'A luz apaga e a projeção encerra quando o app fecha.'
   });
   confirmado = r === 1;
   return confirmado;
@@ -157,6 +198,12 @@ function montarMenu() {
     {
       label: 'Show',
       submenu: [
+        { label: 'Abrir telão', accelerator: 'CmdOrCtrl+Shift+P', click: () => abrirTelao() },
+        { label: 'Tela do telão', submenu: screen.getAllDisplays().map((d, i) => ({
+          label: `${i + 1} · ${d.label || 'Tela'} (${d.size.width} × ${d.size.height})`,
+          click: () => abrirTelao(d.id)
+        })) },
+        { label: 'Fechar telão', click: () => telao?.close() },
         { label: 'Abrir o painel ao vivo', accelerator: 'CmdOrCtrl+P', click: () => abrirPainel() },
         { type: 'separator' },
         {
@@ -211,10 +258,12 @@ app.whenReady().then(async () => {
     copyright: 'Memórias Idôneas'
   });
 
-  // Só o MIDI pede permissão; o resto fica negado
-  const permitidas = new Set(['midi']);
-  session.defaultSession.setPermissionRequestHandler((_wc, permissao, ok) => ok(permitidas.has(permissao)));
-  session.defaultSession.setPermissionCheckHandler((_wc, permissao) => permitidas.has(permissao));
+  const origemDoApp = url => { try { return new URL(url).origin === srv?.url; } catch { return false; } };
+  session.defaultSession.setPermissionRequestHandler((wc, permissao, ok, detalhes) => {
+    ok(origemDoApp(wc.getURL()) && (permissao === 'midi' || (permissao === 'media' && detalhes.mediaTypes?.every(t => t === 'audio'))));
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, permissao, origem, detalhes) =>
+    origemDoApp(origem || wc?.getURL()) && (permissao === 'midi' || (permissao === 'media' && detalhes.mediaType === 'audio')));
 
   // O Mac não suspende o app (nem dorme) enquanto ele estiver aberto
   powerSaveBlocker.start('prevent-app-suspension');
@@ -223,7 +272,7 @@ app.whenReady().then(async () => {
     srv = await iniciarServidor({
       ...pastas(),
       publicDir: path.join(raiz, 'public'),
-      porta: 4322,
+      porta: Number(process.env.MI_PORT) || 4322,
       portaLivre: true // se o modo navegador estiver aberto, usa outra porta
     });
   } catch (err) {
@@ -234,6 +283,8 @@ app.whenReady().then(async () => {
   }
 
   montarMenu();
+  screen.on('display-added', montarMenu);
+  screen.on('display-removed', montarMenu);
   abrirJanela();
 
   app.on('activate', () => {

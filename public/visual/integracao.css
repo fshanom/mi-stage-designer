@@ -1,0 +1,6 @@
+body.saida { background: #000; cursor: none; }
+body.saida #sidebar, body.saida #topbar, body.saida #stage-exit-btn,
+body.saida #toast, body.saida .modal-backdrop { display: none !important; }
+body.saida #viewport { position: fixed; inset: 0; padding: 0; background: #000; }
+body.saida #stage-frame { border: 0; border-radius: 0; box-shadow: none; }
+#stage-conexao { color: var(--cinza-claro, #a9a69d); }

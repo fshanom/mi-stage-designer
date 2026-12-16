@@ -1,0 +1,7 @@
+#modulos { height: 44px; position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; gap: 8px; padding: 5px 14px; background: #111314; border-bottom: 1px solid #6f6c6440; }
+body { padding-top: 44px; }
+#app-shell { height: calc(100vh - 44px); }
+#modulo-visual { position: fixed; inset: 44px 0 0; width: 100%; height: calc(100vh - 44px); border: 0; z-index: 50; background: #111314; }
+#modulo-visual[hidden] { display: none; }
+#modulos .ativo { background: #e8e3d1; color: #111314; }
+#abrir-telao { margin-left: auto; }

@@ -2,6 +2,7 @@
 // Cenas, ajuste ao vivo (cor/efeito/ritmo/intensidade por cima da cena, só onde você escolher)
 // e os botões gerais do show. Tudo passa pelo mesmo motor do app.
 import { estado, api, toast, esc, montarTitulos, cenaPorId, musicaPorId } from './base.js';
+import { iniciarVisual, pararVisual } from './painel-visual.js';
 import {
   CORES_LUZ, CORES_PALCO, EFEITOS, GRUPOS_EFEITO, RITMOS, camadaPadrao, corDaCena,
   formatarTempo, formatarCompasso
@@ -38,6 +39,7 @@ async function carregarDados() {
 
 // ---------- Entrar ----------
 function mostrarEntrar() {
+  pararVisual();
   fonte?.close();
   fonte = null;
   $('#painel').hidden = true;
@@ -343,5 +345,6 @@ async function iniciar() {
   $('#entrar').hidden = true;
   $('#painel').hidden = false;
   conectar();
+  iniciarVisual();
 }
 iniciar();

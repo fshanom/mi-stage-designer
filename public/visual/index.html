@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111314" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preload" href="/fonts/avantgarde-Md.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/avantgarde-Demi.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/fonts/overused-black.woff2" as="font" type="font/woff2" crossorigin />
+   <title>MI Stage Designer · Visual e Letras</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./integracao.css" />
+</head>
+<body>
+  <button id="stage-exit-btn" class="btn secundario"><i data-icone="x" data-tam="14"></i> Sair do palco (H / Esc)</button>
+
+  <div id="app-shell">
+    <!-- ================= Barra lateral (controles) ================= -->
+    <aside id="sidebar">
+      <div class="marca">
+        <img src="/brand/logo-03.svg" alt="" class="marca-selo" />
+        <div class="marca-texto">
+          <div class="marca-nome">MI Stage</div>
+          <div class="rotulo rotulo-mini">Visual e Letras</div>
+        </div>
+      </div>
+
+      <nav class="abas" aria-label="Seções">
+        <button class="tab-btn active" data-tab="cena"><i data-icone="layers" data-tam="14"></i> Cena</button>
+        <button class="tab-btn" data-tab="cores"><i data-icone="palette" data-tam="14"></i> Cores</button>
+        <button class="tab-btn" data-tab="logo"><i data-icone="image" data-tam="14"></i> Logo</button>
+        <button class="tab-btn" data-tab="letras"><i data-icone="mic-vocal" data-tam="14"></i> Letra</button>
+        <button class="tab-btn" data-tab="exportar"><i data-icone="film" data-tam="14"></i> MP4</button>
+      </nav>
+
+      <!-- ABA 1: CENA -->
+      <div class="tab-content active" data-panel="cena">
+        <header class="cabecalho">
+          <span class="rotulo">16 cenas em loop · 1–9, 0, ← →</span>
+          <h1 class="titulo-misturado" data-titulo="cenas"></h1>
+        </header>
+
+        <section class="sec">
+          <div id="scene-grid" class="scene-grid-2"></div>
+        </section>
+        <section class="sec card">
+          <span class="rotulo">Show integrado</span>
+          <label><input type="checkbox" id="sync-bpm" /> Seguir BPM da luz</label>
+          <label class="campo-rotulado">Batidas por loop
+            <input class="campo" id="loop-beats" type="number" min="1" max="128" value="16" />
+          </label>
+          <label class="campo-rotulado">Quando entrar a cena de luz
+            <select class="campo" id="vinculo-luz"><option value="">Escolher cena…</option></select>
+          </label>
+          <label class="campo-rotulado">Disparar este preset visual
+            <select class="campo" id="vinculo-visual"><option value="">Sem vínculo</option></select>
+          </label>
+          <button class="btn secundario sm" id="salvar-vinculo">Salvar vínculo</button>
+          <label class="campo-rotulado">Pasta do MI Visual Studio
+            <input class="campo" id="pasta-importar" value="~/DEV/mi-visual-studio" />
+          </label>
+          <button class="btn fantasma sm" id="importar-visual">Importar dados existentes</button>
+          <small id="stage-conexao" role="status">Conectando ao show…</small>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Simetria de palco</span></div>
+          <div class="alternador grid-3">
+            <button data-sym="0">Normal</button>
+            <button data-sym="1">Espelho</button>
+            <button data-sym="2">Quádruplo</button>
+          </div>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Ajustes da cena</span></div>
+          <div class="slider-item">
+            <div class="slider-label"><span>Densidade</span><span id="val-density">100%</span></div>
+            <input id="rng-density" type="range" min="0.5" max="1.9" step="0.05" value="1" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-label"><span>Intensidade</span><span id="val-intensity">100%</span></div>
+            <input id="rng-intensity" type="range" min="0.3" max="1.7" step="0.05" value="1" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-label"><span>Respiro atrás do logo e da letra</span><span id="val-halo">75%</span></div>
+            <input id="rng-halo" type="range" min="0" max="1" step="0.05" value="0.75" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-label"><span>Grão de filme</span><span id="val-grain">38%</span></div>
+            <input id="rng-grain" type="range" min="0" max="1" step="0.02" value="0.38" />
+          </div>
+          <div class="slider-item">
+            <div class="slider-label"><span>Vinheta</span><span id="val-vignette">45%</span></div>
+            <input id="rng-vignette" type="range" min="0" max="1" step="0.05" value="0.45" />
+          </div>
+        </section>
+      </div>
+
+      <!-- ABA 2: CORES -->
+      <div class="tab-content" data-panel="cores">
+        <header class="cabecalho">
+          <span class="rotulo">Paletas do manual</span>
+          <h1 class="titulo-misturado" data-titulo="cores"></h1>
+        </header>
+
+        <section class="sec">
+          <div id="palette-grid" class="stack"></div>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head">
+            <span class="rotulo">Do seu jeito</span>
+            <button id="btn-swap-colors" class="btn secundario sm"><i data-icone="repeat" data-tam="13"></i> Inverter</button>
+          </div>
+          <div class="stack">
+            <label class="color-field"><span>Fundo</span><input id="col-bg" type="color" /></label>
+            <label class="color-field"><span>Gráfico</span><input id="col-primary" type="color" /></label>
+            <label class="color-field"><span>Meio-tom</span><input id="col-secondary" type="color" /></label>
+            <label class="color-field"><span>Vinheta</span><input id="col-accent" type="color" /></label>
+            <label class="color-field"><span>Logo e texto</span><input id="col-logo" type="color" /></label>
+          </div>
+        </section>
+      </div>
+
+      <!-- ABA 3: LOGO & TEXTO -->
+      <div class="tab-content" data-panel="logo">
+        <header class="cabecalho">
+          <span class="rotulo">Logo e texto · tecla L</span>
+          <h1 class="titulo-misturado" data-titulo="logo"></h1>
+        </header>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Como aparece</span></div>
+          <div class="alternador grid-3">
+            <button data-logomode="single">Um só</button>
+            <button data-logomode="cycle">Alternar</button>
+            <button data-logomode="none">Sem logo</button>
+          </div>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Biblioteca</span><span id="logo-count" class="rotulo">0</span></div>
+          <div id="logo-gallery" class="logo-grid"></div>
+          <div id="logo-dropzone" class="dropzone">
+            <i data-icone="upload" data-tam="18"></i>
+            <strong>Arrasta um SVG ou PNG aqui</strong>
+            <small>ou clica pra escolher. Pode subir várias versões.</small>
+            <input id="logo-file-input" type="file" accept=".svg,.png,image/svg+xml,image/png" multiple hidden />
+          </div>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Tratamento</span></div>
+          <div class="chips">
+            <button class="chip-btn" data-logostyle="solid">Sólido</button>
+            <button class="chip-btn" data-logostyle="original">Cor original</button>
+            <button class="chip-btn" data-logostyle="plate">Placa</button>
+            <button class="chip-btn" data-logostyle="outline">Contorno</button>
+            <button class="chip-btn" data-logostyle="invert">Inverter</button>
+          </div>
+          <div class="sec-head" style="margin-top:6px;"><span class="rotulo">Movimento</span></div>
+          <div class="chips">
+            <button class="chip-btn" data-logomotion="breathe">Respiração</button>
+            <button class="chip-btn" data-logomotion="glitch">Glitch</button>
+            <button class="chip-btn" data-logomotion="pulse">Pulso</button>
+            <button class="chip-btn" data-logomotion="float">Flutuar</button>
+            <button class="chip-btn" data-logomotion="static">Parado</button>
+          </div>
+          <div class="slider-item" style="margin-top:6px;">
+            <div class="slider-label"><span>Tamanho</span><span id="val-logoScale">56%</span></div>
+            <input id="rng-logoScale" type="range" min="0.18" max="0.96" step="0.02" value="0.56" />
+          </div>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Texto (opcional)</span></div>
+          <label class="campo-rotulado"><span class="rotulo">Título</span>
+            <input id="txt-overlay" class="campo" type="text" placeholder="O QUE POSSO FAZER?" />
+          </label>
+          <label class="campo-rotulado"><span class="rotulo">Linha de baixo</span>
+            <input id="txt-sub" class="campo" type="text" placeholder="SÃO GONÇALO — RJ · DESDE 2021" />
+          </label>
+        </section>
+      </div>
+
+      <!-- ABA 4: LETRAS (lyric video, sincronizado pelo Reaper) -->
+      <div class="tab-content" data-panel="letras">
+        <header class="cabecalho">
+          <span class="rotulo">Arrasta o áudio, cola a letra</span>
+          <h1 class="titulo-misturado" data-titulo="letras"></h1>
+        </header>
+        <div id="letras-painel" class="stack-12"></div>
+      </div>
+
+      <!-- ABA 5: EXPORTAR MP4 -->
+      <div class="tab-content" data-panel="exportar">
+        <header class="cabecalho">
+          <span class="rotulo">Vídeo em loop · H.264</span>
+          <h1 class="titulo-misturado" data-titulo="exportar"></h1>
+        </header>
+
+        <section class="sec card">
+          <label class="campo-rotulado"><span class="rotulo">Nome do arquivo</span>
+            <input id="exp-filename" class="campo" type="text" placeholder="abertura_show" />
+          </label>
+          <label class="campo-rotulado"><span class="rotulo">Tamanho do telão</span>
+            <select id="exp-res-preset" class="campo">
+              <option value="1920x1080">1920×1080 · Full HD (16:9)</option>
+              <option value="3840x2160">3840×2160 · 4K (16:9)</option>
+              <option value="3840x1080">3840×1080 · LED ultrawide (32:9)</option>
+              <option value="2560x1080">2560×1080 · Panorâmico (21:9)</option>
+              <option value="1080x1920">1080×1920 · Vertical (9:16)</option>
+              <option value="1080x1080">1080×1080 · Quadrado (1:1)</option>
+              <option value="custom">Personalizado (pixels do painel)</option>
+            </select>
+          </label>
+          <div id="custom-res-row" class="grid-2" style="display:none;">
+            <input id="exp-w" class="campo" type="number" min="320" max="4096" step="2" value="1920" placeholder="Largura" />
+            <input id="exp-h" class="campo" type="number" min="240" max="4096" step="2" value="1080" placeholder="Altura" />
+          </div>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head"><span class="rotulo">Duração do loop</span></div>
+          <div class="alternador grid-4">
+            <button data-dur="6">6s</button>
+            <button data-dur="8">8s</button>
+            <button data-dur="12">12s</button>
+            <button data-dur="16">16s</button>
+          </div>
+          <div class="sec-head" style="margin-top:6px;"><span class="rotulo">Ou no tempo da música</span></div>
+          <div class="row">
+            <input id="exp-bpm" class="campo" type="number" min="60" max="200" value="120" style="width:72px;" title="BPM" />
+            <select id="exp-beats" class="campo" style="flex:1;">
+              <option value="16">16 batidas</option>
+              <option value="32">32 batidas</option>
+              <option value="8">8 batidas</option>
+            </select>
+            <button id="btn-apply-bpm" class="btn secundario sm">Usar BPM</button>
+          </div>
+          <div class="grid-2" style="margin-top:6px;">
+            <label class="campo-rotulado"><span class="rotulo">Quadros</span>
+              <select id="exp-fps" class="campo">
+                <option value="60">60 fps · fluido</option>
+                <option value="30">30 fps · leve</option>
+              </select>
+            </label>
+            <label class="campo-rotulado"><span class="rotulo">Qualidade</span>
+              <select id="exp-bitrate" class="campo">
+                <option value="24000000">Alta · 24 Mbps</option>
+                <option value="15000000">Padrão · 15 Mbps</option>
+                <option value="40000000">Master · 40 Mbps</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="sec">
+          <button id="btn-export-now" class="btn primario grande"><i data-icone="film"></i> Exportar MP4</button>
+          <button id="btn-add-queue" class="btn secundario"><i data-icone="plus"></i> Pôr na fila</button>
+        </section>
+
+        <section class="sec card" id="queue-section" style="display:none;">
+          <div class="sec-head">
+            <span class="rotulo">Fila (<span id="queue-count">0</span>)</span>
+            <button id="btn-clear-queue" class="btn fantasma sm">Limpar</button>
+          </div>
+          <div id="queue-list" class="stack"></div>
+          <button id="btn-render-queue" class="btn primario"><i data-icone="list-video"></i> Renderizar a fila toda</button>
+        </section>
+
+        <section class="sec card">
+          <div class="sec-head">
+            <span class="rotulo">Vídeos prontos</span>
+            <button id="btn-open-finder" class="btn fantasma sm"><i data-icone="folder-open" data-tam="13"></i> Finder</button>
+          </div>
+          <div id="exports-list" class="stack"></div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- ================= Barra de cima (ao vivo) ================= -->
+    <header id="topbar">
+      <div class="top-left">
+        <select id="preset-select" class="campo campo-pilula" title="Presets salvos"></select>
+        <button id="btn-save-preset" class="btn secundario sm" title="Salvar preset"><i data-icone="save" data-tam="14"></i> Salvar</button>
+        <button id="btn-del-preset" class="btn fantasma sm icone-so" title="Excluir preset selecionado" aria-label="Excluir preset"><i data-icone="trash" data-tam="14"></i></button>
+      </div>
+
+      <div class="top-center">
+        <div class="loop-pill">
+          <button id="btn-play" class="btn-redondo" aria-label="Pausar"></button>
+          <div class="loop-bar-mini"><div id="loop-bar-fill"></div></div>
+          <span id="loop-readout">00.0s / 12.0s</span>
+        </div>
+      </div>
+
+      <div class="top-right">
+        <div class="alternador" id="aspect-bar">
+          <button data-aspect="16:9">16:9</button>
+          <button data-aspect="32:9">32:9</button>
+          <button data-aspect="21:9">21:9</button>
+          <button data-aspect="9:16">9:16</button>
+          <button data-aspect="1:1">1:1</button>
+        </div>
+        <button id="btn-audio" class="btn secundario sm audio" title="Reagir ao som (A)"><i data-icone="mic" data-tam="14"></i> Som</button>
+        <button id="btn-blackout" class="btn secundario sm danger" title="Blackout (B)"><i data-icone="moon" data-tam="14"></i> Blackout</button>
+        <button id="btn-stage" class="btn primario sm" title="Modo palco, tela cheia (F)"><i data-icone="maximize" data-tam="14"></i> Palco</button>
+      </div>
+    </header>
+
+    <!-- ================= Preview ================= -->
+    <main id="viewport">
+      <div id="stage-frame">
+        <canvas id="stage-canvas"></canvas>
+      </div>
+      <div class="atalhos rotulo">
+        <span id="status-reaper" class="status-reaper"><i class="ponto"></i> Reaper</span>
+        <span><kbd>F</kbd> palco</span>
+        <span><kbd>T</kbd> letra</span>
+        <span><kbd>B</kbd> blackout</span>
+        <span><kbd>S</kbd> impacto</span>
+        <span><kbd>A</kbd> som</span>
+        <span><kbd>Espaço</kbd> pausa</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Renderizando -->
+  <div id="render-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head"><span id="render-title" class="rotulo forte">Renderizando…</span></div>
+      <div class="modal-corpo">
+        <small id="render-sub" class="mudo"></small>
+        <div class="progress-track"><div id="render-fill" class="progress-fill"></div></div>
+        <div class="row" style="justify-content:space-between;">
+          <strong id="render-pct">0%</strong>
+          <small id="render-eta" class="mudo">Calculando…</small>
+        </div>
+      </div>
+      <div class="modal-rodape">
+        <button id="btn-cancel-render" class="btn perigo sm">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Prévia do vídeo -->
+  <div id="preview-modal" class="modal-backdrop">
+    <div class="modal-card largo">
+      <div class="modal-head">
+        <span id="preview-title" class="rotulo forte">Prévia do loop</span>
+        <button id="btn-close-preview" class="btn-x" aria-label="Fechar"><i data-icone="x" data-tam="18"></i></button>
+      </div>
+      <div class="modal-corpo">
+        <video id="preview-video" class="preview-video" controls autoplay loop muted playsinline></video>
+      </div>
+      <div class="modal-rodape">
+        <button id="btn-preview-finder" class="btn secundario sm"><i data-icone="folder-open" data-tam="14"></i> Mostrar no Finder</button>
+        <a id="btn-preview-download" class="btn primario sm" download><i data-icone="download" data-tam="14"></i> Baixar MP4</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Salvar preset -->
+  <div id="preset-modal" class="modal-backdrop">
+    <form id="preset-form" class="modal-card">
+      <div class="modal-head">
+        <span class="rotulo forte">Salvar preset</span>
+        <button type="button" id="btn-close-preset" class="btn-x" aria-label="Fechar"><i data-icone="x" data-tam="18"></i></button>
+      </div>
+      <div class="modal-corpo">
+        <label class="campo-rotulado"><span class="rotulo">Nome</span>
+          <input id="preset-name" class="campo" type="text" maxlength="60" placeholder="Abertura do show" required />
+        </label>
+      </div>
+      <div class="modal-rodape">
+        <button type="button" id="btn-cancel-preset" class="btn fantasma sm">Cancelar</button>
+        <button type="submit" class="btn primario sm">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast"></div>
+
+  <script src="./icons.js"></script>
+  <script src="./shaders.js"></script>
+  <script src="./letras.js"></script>
+  <script src="./studio.js"></script>
+  <script src="./letras-ui.js"></script>
+  <script src="./integracao.js"></script>
+</body>
+</html>

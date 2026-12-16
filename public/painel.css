@@ -115,6 +115,9 @@ body.painel #toast { left: 50%; bottom: 24px; }
 .p-botao.go { background: var(--diagnostico); color: var(--funeral); padding: 22px 10px; font-size: 18px; }
 .p-botao.go:active { background: #fff; }
 #p-blackout.active { background: var(--perigo); border-color: var(--perigo); color: var(--funeral); }
+/* Telão: blackout próprio (vermelho, como o da luz) e letra ligada acesa */
+#p-blackout-telao.active { background: var(--perigo); border-color: var(--perigo); color: var(--funeral); }
+#p-letra.active { background: var(--diagnostico); border-color: var(--diagnostico); color: var(--funeral); }
 
 .p-master { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 160px; }
 .p-fader {

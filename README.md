@@ -1,5 +1,58 @@
 # MI Stage Designer
 
+## Luz, visual e letras no mesmo app
+
+A barra superior alterna entre **Luz / Show**, **Visual** e **Letras**. O módulo visual
+inclui as 16 cenas WebGL do MI Visual Studio, logos, presets e exportação MP4 H.264.
+
+- **Abrir telão** abre uma janela dedicada. No app, ela vai para a segunda tela em
+  tela cheia; com uma tela só, abre em janela. O menu **Show → Tela do telão** permite
+  escolher a saída. Fechar o telão mantém o controle de luz funcionando.
+- **Reaper compartilhado:** configure a conexão em **Luz → Ajustes**. Luz e letras
+  usam a mesma conexão e posição. O visual da letra entra ao mudar de região.
+- **BPM:** em **Visual → Cena → Show integrado**, ative **Seguir BPM da luz** e
+  escolha quantas batidas completam um loop. Desativado, vale a duração em segundos.
+- **GO conjunto:** vincule uma cena de luz a um preset visual nesse mesmo card.
+  A cena dispara o preset ao entrar, inclusive via cues, GO, MIDI ou iPad.
+  Cada cena de luz tem um vínculo; para visuais distintos em cues com a mesma luz,
+  use cenas de luz distintas. Uma cena sem vínculo mantém o visual atual.
+- **iPad:** o painel também oferece presets visuais, letra ligada/desligada e
+  blackout do telão, independente do blackout da luz.
+- **MP4:** exportação usa um pipeline separado da prévia e da janela de projeção.
+  Ambos compartilham o hardware do Mac; valide a resolução final antes do show.
+
+### Trazer o projeto do MI Visual Studio
+
+Em **Visual → Cena → Show integrado**, informe a pasta do projeto antigo
+(por padrão `~/DEV/mi-visual-studio`) e clique **Importar dados existentes**.
+Presets novos são adicionados; letras, áudios e vídeos existentes não são sobrescritos.
+A pasta original continua intacta. Essa operação é feita no Mac.
+
+Os dados importados ficam em `show/visual/` dentro da pasta de dados do Stage Designer.
+Em desenvolvimento, ficam em `data/visual/` (fora do git). A importação também copia
+os modelos de IA, mas não copia o ambiente Python: use **Instalar** em Letras para
+criar o ambiente próprio do novo app. Letras já marcadas funcionam sem reinstalar IA.
+Preferências antigas guardadas no navegador (por exemplo, atraso da letra) devem ser
+conferidas na primeira utilização.
+
+### Desenvolvimento e validação
+
+```sh
+npm test
+npm run check
+npm run app
+npm run build:app
+```
+
+Para testar sem disputar a interface DMX com o app instalado, use `MI_DATA_DIR` com
+uma pasta de show de teste cujo `ajustes.json` tenha `dmx.porta: "nenhuma"`.
+`MI_PORT` escolhe a porta no Electron; `PORT` escolhe a porta em `npm start`.
+O perfil Electron de desenvolvimento também fica isolado quando `MI_DATA_DIR` é usado.
+
+Os serviços visuais ficam em `lib/visual.mjs` e `lib/visual-vivo.mjs`; a interface,
+em `public/visual/`. O encoder é compilado por `npm run build:encoder` e acompanha
+o app empacotado. Os scripts Python e logos iniciais ficam em `visual/`.
+
 A programação de luz do show da **Memórias Idôneas**: patch dos refletores, cenas com efeitos no tempo da música, cues por música sincronizadas com o Reaper e saída DMX pela **Enttec Open DMX** (ou clone FTDI).
 
 Faz parte da família `mi-*` (com o `mi-content-manager`, o `mi-studio-manager` e o `mi-visual-studio`), com a mesma identidade visual. Roda **só no Mac, sem login e sem banco**.

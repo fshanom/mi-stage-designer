@@ -10,3 +10,5 @@ data/*.estragado-*
 dist/
 # ajustes desta máquina (porta DMX, Reaper, MIDI) e o código de acesso do painel no iPad
 data/ajustes.json
+data/visual/
+native/mp4writer

@@ -10,8 +10,16 @@
   <link rel="preload" href="/fonts/overused-black.woff2" as="font" type="font/woff2" crossorigin />
   <title>MI Stage Designer</title>
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./modulos.css" />
 </head>
 <body>
+  <nav id="modulos" aria-label="Módulos do show">
+    <button class="btn secundario sm ativo" data-modulo="luz">Luz / Show</button>
+    <button class="btn secundario sm" data-modulo="visual">Visual</button>
+    <button class="btn secundario sm" data-modulo="letras">Letras</button>
+    <button class="btn secundario sm" id="abrir-telao">Abrir telão ↗</button>
+  </nav>
+  <iframe id="modulo-visual" title="Visual e Letras" hidden allow="microphone; fullscreen"></iframe>
   <div id="app-shell">
     <!-- ================= Barra lateral ================= -->
     <aside id="sidebar">
@@ -132,5 +140,6 @@
 
   <div id="toast" role="status"></div>
   <script type="module" src="./app.js"></script>
+  <script type="module" src="./modulos.js"></script>
 </body>
 </html>
