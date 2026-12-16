@@ -2,7 +2,8 @@
 import { estado, acao, esc, cenaPorId, musicaPorId, emitir, repertorio } from './base.js';
 import { icone } from './icones.js';
 import { htmlSync } from './sincronizar.js';
-import { corDaCena, formatarTempo, formatarCompasso } from './comum.js';
+import { corDaCena, formatarTempo } from './comum.js';
+import { mapaDa, textoCompasso } from './mapa.js';
 
 const painel = document.getElementById('painel-show');
 let musicaMostrada = undefined;
@@ -17,12 +18,13 @@ function htmlCues(m) {
   if (!m.cues.length) {
     return `<div class="vazio">Essa música ainda não tem cues.<br>Grava tocando no Reaper ou monta na aba Músicas.</div>`;
   }
+  const mapa = mapaDa(m);
   return m.cues.map((q, i) => {
     const c = cenaPorId(q.cena);
     return `
       <button class="item-lista" data-cue="${i}" data-cena="${esc(q.cena)}">
         <span class="bolinha" style="background:${corDaCena(c)}"></span>
-        <span class="item-nome">${esc(c?.nome || 'Cena apagada')}<small>${formatarTempo(q.tempo)} · compasso ${formatarCompasso(q.tempo, m.bpm, m.offset)}</small></span>
+        <span class="item-nome">${esc(c?.nome || 'Cena apagada')}<small>${esc(mapa.parteEm(q.qn).nome)} · ${formatarTempo(q.tempo)} · compasso ${textoCompasso(mapa, q.qn)}</small></span>
         <span class="chip-status">${i + 1}</span>
       </button>`;
   }).join('');

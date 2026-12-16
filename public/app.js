@@ -5,7 +5,7 @@ import {
   cenaPorId, musicaPorId, digitando, temMudancaPendente
 } from './base.js';
 import { hidratarIcones } from './icones.js';
-import { corDaCena, formatarTempo, formatarCompasso, prepararFixtures } from './comum.js';
+import { corDaCena, formatarTempo, prepararFixtures, batidaAtual } from './comum.js';
 import { iniciarMidi, midiEstado } from './midi.js';
 import { marcarSync } from './sincronizar.js';
 import * as show from './aba-show.js';
@@ -13,12 +13,14 @@ import * as cenas from './aba-cenas.js';
 import * as musicas from './aba-musicas.js';
 import * as patch from './aba-patch.js';
 import * as ajustes from './aba-ajustes.js';
+import { fecharLinha } from './linha-do-tempo.js';
 
 const ABAS = { show, cenas, musicas, patch, ajustes };
 const $ = sel => document.querySelector(sel);
 
 // ---------- Abas ----------
 function abrirAba(nome) {
+  fecharLinha();
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === nome));
   document.querySelectorAll('.tab-content').forEach(p => p.classList.toggle('active', p.dataset.panel === nome));
   localStorage.setItem('mi-stage-aba', nome);
@@ -173,14 +175,19 @@ function atualizarTopo(v) {
   if (v.gravando) titulo = `● ${titulo}`;
   $('#agora-musica').textContent = titulo;
   const partes = [cena ? cena.nome : 'Sem cena'];
-  if (v.tempo !== null && m && v.musicaReaper === m.id) {
+  if (v.tempo !== null && m && (v.musicaReaper === m.id || v.ensaio?.musica === m.id)) {
+    if (v.parte) partes.unshift(v.parte);
     partes.push(formatarTempo(v.tempo));
-    const cc = formatarCompasso(v.tempo, m.bpm, m.offset);
-    if (cc) partes.push(`compasso ${cc}`);
+    if (v.compasso) partes.push(`compasso ${v.compasso.n}.${v.compasso.tempo} (${v.compasso.num}/${v.compasso.den})`);
   }
+  if (v.ensaio) titulo = `Prévia: ${titulo}`;
+  $('#agora-musica').textContent = titulo;
   $('#agora-detalhe').textContent = partes.join(' · ');
 
-  const tempo = ((Math.floor(v.beat) % 4) + 4) % 4;
+  // Uma bolinha por tempo do compasso (5 no 5/4); sem música tocando, 4
+  const { tempos, tempo } = batidaAtual(v);
+  const bolinhas = $('#batida');
+  if (bolinhas.children.length !== tempos) bolinhas.innerHTML = '<i></i>'.repeat(tempos);
   document.querySelectorAll('#batida i').forEach((i, k) => i.classList.toggle('on', k === tempo && (v.beat % 1 + 1) % 1 < 0.5));
   if (document.activeElement !== bpmInput) bpmInput.value = `${Math.round(v.bpm * 10) / 10} BPM`;
 

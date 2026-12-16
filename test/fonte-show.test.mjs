@@ -51,3 +51,34 @@ test('luz: pausa mantém a cena da cue, parada vai pra de espera', async () => {
     await quadro(); assert.equal(motor.publico().cena, 'espera');
   } finally { motor.parar(); }
 });
+
+test('luz: o play retoma as cues depois de uma cena na mão; sem nada programado, nenhuma cena', async () => {
+  const { m, fonte } = mundo();
+  fonte.configurar = () => {};
+  const cena = id => ({ id, nome: id, fade: 0, camadas: [] });
+  const dados = {
+    versao: 1, patch: { fixtures: [], perfis: [], grupos: [] }, cenas: [cena('verso'), cena('mao')],
+    ajustes: { cenaEspera: null, corFlash: '#ffffff' },
+    musicas: [{ id: 'a', nome: 'Pelo MIDI', regiao: 'Pelo MIDI', bpm: 120, offset: 0, cues: [{ id: 'q', tempo: 5, cena: 'verso' }] }]
+  };
+  const motor = criarMotor({ dados, reaper: fonte, dmx: { estado: {}, configurar() {}, enviar() {} } });
+  const ver = async mudanca => { Object.assign(m, mudanca); await new Promise(r => setTimeout(r, 60)); return [motor.publico().modo, motor.publico().cena]; };
+  try {
+    await ver({ tocando: false, posicao: 10 });
+    motor.acao({ tipo: 'cena', id: 'mao' });
+    assert.deepEqual(await ver({}), ['manual', 'mao']);
+    assert.deepEqual(await ver({ tocando: true }), ['auto', 'verso'], 'o play retoma');
+    motor.acao({ tipo: 'cena', id: 'mao' });
+    assert.deepEqual(await ver({}), ['manual', 'mao'], 'assumir no meio da música continua valendo');
+    await ver({ tocando: false });
+    assert.deepEqual(await ver({ tocando: true, posicao: 2 }), ['auto', null], 'antes da primeira luz');
+    assert.deepEqual(await ver({ posicao: 10 }), ['auto', 'verso']);
+    assert.deepEqual(await ver({ posicao: 70 }), ['auto', null], 'fora das músicas');
+    await ver({ posicao: 10 });
+    assert.deepEqual(await ver({ tocando: false }), ['auto', 'verso'], 'parou num ponto com luz: fica');
+    assert.deepEqual(await ver({ posicao: 2 }), ['auto', null], 'cursor num ponto sem luz');
+    motor.acao({ tipo: 'cena', id: 'mao' });
+    motor.acao({ tipo: 'manual' });
+    assert.deepEqual(await ver({ tocando: true, posicao: 10 }), ['manual', 'mao'], 'o botão Manual segura');
+  } finally { motor.parar(); }
+});

@@ -1,0 +1,69 @@
+/* ---------- Linha do tempo da música (tela larga) ---------- */
+body.linha-aberta #sidebar { display: none; }
+body.linha-aberta #app-shell { grid-template-columns: 0 1fr; }
+body.linha-aberta #principal { grid-template-rows: minmax(90px, 1fr) auto auto; }
+body.linha-aberta #botoeira { display: none; }
+body.linha-aberta.linha-gravando #botoeira { display: flex; }
+/* Na linha do tempo o Espaço é da prévia; GO e Voltar só valem no show */
+body.linha-aberta #botoeira [data-acao], body.linha-aberta #botoeira .atalhos { display: none; }
+body.linha-aberta.linha-gravando .lt-inspetor { display: none; }
+
+#linha { display: flex; flex-direction: column; gap: 12px; min-width: 0; background: var(--funeral-2); border: 1px solid var(--borda); border-radius: var(--radius-card); padding: 12px 14px 14px; }
+.lt-topo { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lt-nome { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 8px 0 4px; }
+.lt-pos { font-size: 12px; color: var(--cinza-claro); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 6px; }
+.lt-ajustes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding-bottom: 4px; }
+.lt-ajustes .campo-rotulado { min-width: 160px; }
+
+.lt-corpo { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+.lt-rotulos { display: grid; grid-template-rows: 38px 34px 46px 34px; gap: 4px; }
+.lt-rotulos span { align-self: center; font-size: 11px; color: var(--cinza-claro); }
+.lt-rolo { overflow-x: auto; overflow-y: hidden; border-radius: 8px; }
+.lt-rolo::-webkit-scrollbar { height: 8px; }
+.lt-rolo::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+.lt-dentro { position: relative; display: grid; grid-template-rows: 38px 34px 46px 34px; gap: 4px; }
+.lt-faixa { position: relative; background: var(--funeral); overflow: clip; }
+.lt-faixa button { position: absolute; top: 0; bottom: 0; margin: 0; padding: 0; border: 0; font: inherit; color: inherit; text-align: left; overflow: clip; }
+/* Os nomes ficam à vista quando se aproxima e rola (clip, e não hidden, pra isso funcionar) */
+.lt-parte span, .lt-etiqueta { position: sticky; left: 9px; }
+
+.lt-regua { cursor: pointer; font-variant-numeric: tabular-nums; }
+.lt-regua i { position: absolute; top: 24px; bottom: 0; width: 1px; background: var(--borda-media); }
+.lt-regua i.forte { top: 18px; background: rgba(255, 255, 255, 0.28); }
+.lt-regua b { position: absolute; top: 17px; padding-left: 4px; font-size: 10.5px; font-weight: 500; color: var(--cinza-claro); }
+.lt-regua em { position: absolute; top: 0; height: 16px; padding-left: 4px; border-left: 2px solid var(--anedonia); font-style: normal; font-size: 10px; line-height: 15px; color: #a3b5cf; white-space: nowrap; background: var(--funeral); padding-right: 4px; z-index: 1; }
+.lt-regua em.so-traco { top: 11px; height: 5px; padding: 0; background: none; z-index: 0; }
+
+.lt-faixa .lt-parte { background: var(--funeral-3); border-right: 2px solid var(--funeral); padding: 0 7px; font-size: 12px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.lt-faixa .lt-parte:hover { background: #2f3436; }
+.lt-faixa .lt-parte.sem-marker { color: var(--cinza-claro); font-weight: 500; }
+.lt-faixa .lt-parte.sel { background: var(--diagnostico); color: var(--funeral); }
+
+.lt-faixa .lt-bloco { border-right: 2px solid var(--funeral); }
+.lt-etiqueta { display: inline-block; max-width: calc(100% - 12px); margin-left: 9px; padding: 2px 7px; border-radius: 5px; background: rgba(10, 11, 11, 0.78); color: var(--diagnostico); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.lt-pega { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: rgba(10, 11, 11, 0.45); cursor: ew-resize; touch-action: none; }
+.lt-pega:hover { background: var(--diagnostico); }
+.lt-bloco.sel, .lt-acento.sel { box-shadow: inset 0 0 0 2px var(--diagnostico); }
+.lt-bloco.irmao, .lt-acento.irmao { box-shadow: inset 0 0 0 1px rgba(232, 227, 209, 0.6); }
+.lt-vazio { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 9px; font-size: 11px; color: var(--cinza-claro); pointer-events: none; overflow: hidden; white-space: nowrap; }
+
+.lt-acentos { cursor: copy; }
+.lt-faixa .lt-acento { top: 4px; bottom: 4px; display: flex; align-items: center; padding-left: 2px; border-radius: 4px; cursor: grab; touch-action: none; background: #3a3f42; color: var(--diagnostico); }
+.lt-faixa .lt-acento.flash { background: var(--diagnostico); color: var(--funeral); }
+.lt-faixa .lt-acento.flash.sel { box-shadow: 0 0 0 2px var(--funeral), 0 0 0 4px var(--diagnostico); }
+.lt-faixa .lt-acento.strobo { background: var(--anedonia); }
+.lt-acento .ic { pointer-events: none; }
+
+.lt-cursor { position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--perigo); pointer-events: none; will-change: transform; }
+
+/* Altura fixa: a linha do tempo não pode pular enquanto se clica nela */
+.lt-inspetor { display: flex; flex-direction: column; gap: 10px; height: 168px; }
+.lt-inspetor > .row:first-child { min-height: 30px; }
+.lt-pincel { margin-top: auto; }
+.lt-titulo { font-size: 14px; font-weight: 600; margin-right: 4px; }
+.lt-juntas { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; margin-right: 6px; }
+.lt-cenas { max-height: 92px; overflow-y: auto; }
+.lt-inspetor .chip-btn { display: inline-flex; align-items: center; gap: 6px; }
+.lt-inspetor .chip-btn .bolinha { width: 11px; height: 11px; }
+.lt-inspetor kbd { font: inherit; font-size: 10px; opacity: 0.65; }
+.lt-sep { width: 1px; background: var(--borda-forte); margin: 0 4px; }

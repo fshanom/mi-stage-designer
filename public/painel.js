@@ -5,7 +5,7 @@ import { estado, api, toast, esc, montarTitulos, cenaPorId, musicaPorId } from '
 import { iniciarVisual, pararVisual } from './painel-visual.js';
 import {
   CORES_LUZ, CORES_PALCO, EFEITOS, GRUPOS_EFEITO, RITMOS, camadaPadrao, corDaCena,
-  formatarTempo, formatarCompasso
+  formatarTempo, batidaAtual
 } from './comum.js';
 
 const $ = sel => document.querySelector(sel);
@@ -173,13 +173,13 @@ function atualizar(v) {
   const partes = [cena ? cena.nome : 'Sem cena'];
   if (v.tempo !== null && m && v.musicaReaper === m.id) {
     partes.push(formatarTempo(v.tempo));
-    const cc = formatarCompasso(v.tempo, m.bpm, m.offset);
-    if (cc) partes.push(`comp. ${cc}`);
+    if (v.compasso) partes.push(`comp. ${v.compasso.n}.${v.compasso.tempo}`);
   }
   if (v.ajustes?.length) partes.push(`+ ${v.ajustes.length} ajuste${v.ajustes.length === 1 ? '' : 's'}`);
   $('#p-detalhe').textContent = partes.join(' · ');
 
-  const tempo = ((Math.floor(v.beat) % 4) + 4) % 4;
+  const { tempos, tempo } = batidaAtual(v);
+  if ($('#p-batida').children.length !== tempos) $('#p-batida').innerHTML = '<i></i>'.repeat(tempos);
   document.querySelectorAll('#p-batida i').forEach((i, k) => i.classList.toggle('on', k === tempo && (v.beat % 1 + 1) % 1 < 0.5));
   $('#p-bpm').textContent = `${Math.round(v.bpm * 10) / 10} BPM`;
   document.querySelectorAll('#p-modo button').forEach(b => b.classList.toggle('active', b.dataset.modo === v.modo));

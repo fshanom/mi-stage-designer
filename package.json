@@ -17,7 +17,7 @@
     "espiar-midi": "npm run build:midi && node scripts/espiar-midi.mjs",
     "build:encoder": "clang -O2 -fobjc-arc native/mp4writer.m -o native/mp4writer -framework Foundation -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO",
     "build:icone": "electron build/gerar-icone.cjs",
-    "check": "node --check server.mjs && node --check lib/servidor.mjs && node --check lib/motor.mjs && node --check lib/dados.mjs && node --check lib/dmx.mjs && node --check lib/reaper.mjs && node --check lib/midi-show.mjs && node --check lib/fonte-show.mjs && node --check lib/repertorio.mjs && node --check lib/visual.mjs && node --check lib/visual-vivo.mjs && node --check lib/importar-visual.mjs && node --check public/visual/integracao.js && node --check public/visual/letras.js && node --check public/visual/letras-ui.js && node --check public/visual/midias.js && node --check electron/main.mjs",
+    "check": "node --check server.mjs && node --check lib/servidor.mjs && node --check lib/motor.mjs && node --check lib/dados.mjs && node --check lib/dmx.mjs && node --check lib/reaper.mjs && node --check lib/midi-show.mjs && node --check lib/fonte-show.mjs && node --check lib/repertorio.mjs && node --check public/mapa.js && node --check public/editar-luz.js && node --check public/linha-do-tempo.js && node --check lib/visual.mjs && node --check lib/visual-vivo.mjs && node --check lib/importar-visual.mjs && node --check public/visual/integracao.js && node --check public/visual/letras.js && node --check public/visual/letras-ui.js && node --check public/visual/midias.js && node --check electron/main.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {

@@ -320,9 +320,8 @@ function misturar(c1, c2, k, nivel, out) {
  * Efeitos de duas cores: quanto de cada cor uma célula recebe agora, [a, b], de 0 a 1 (brilho percebido).
  * pos/tot: posição da célula na fila; idx: índice real (pros sorteios).
  */
-function pesosAB(c, beat, bpm, pos, tot, idx) {
+function pesosAB(c, fase, bpm, pos, tot, idx) {
   const ritmo = Math.max(0.0625, num(c.ritmo, 1));
-  const fase = beat / ritmo;
   const fundo = clamp01(num(c.fundo, 0));
   const desloc = tot > 1 ? clamp01(num(c.espalhar, 0.5)) * pos / tot : 0;
   switch (c.efeito) {
@@ -399,12 +398,15 @@ function pesosAB(c, beat, bpm, pos, tot, idx) {
   }
 }
 
+/** Quantos ciclos já passaram. De 1 compasso pra cima, conta compassos de verdade (5/4, 6/4…). */
+const faseDe = (ritmo, x) => (ritmo >= 4 ? x.compassos * 4 : x.beat) / ritmo;
+
 /** A luz de uma célula agora (linear, já com o brilho do efeito; falta só a intensidade da camada). */
 function luzDaCelula(c, x, pos, tot, idx, out) {
   const ef = EFEITOS[c.efeito];
   const parado = ef?.campos.includes('parado') && num(c.ritmo, 1) <= 0;
   const ritmo = Math.max(0.0625, num(c.ritmo, 1));
-  const fase = parado ? 0 : x.beat / ritmo;
+  const fase = parado ? 0 : faseDe(ritmo, x);
   const espalhar = clamp01(num(c.espalhar, 0.5));
   const u = tot > 1 ? pos / tot : 0;
   const lista = x.lista;
@@ -439,14 +441,14 @@ function luzDaCelula(c, x, pos, tot, idx, out) {
       return hsvParaLuz(h, clamp01(num(c.saturacao, 1)), out);
     }
     case 'tremular': {
-      const s = ruido(x.beat / ritmo * 4, idx * 13 + 5);
+      const s = ruido(fase * 4, idx * 13 + 5);
       const fundo = clamp01(num(c.fundo, 0));
       const B = x.B[0] + x.B[1] + x.B[2] > 0 ? x.B : x.A; // sem cor 2: só a A tremendo
       return misturar(B, x.A, s, fundo + (1 - fundo) * s, out);
     }
   }
 
-  const [a, b] = pesosAB(c, x.beat, x.bpm, pos, tot, idx);
+  const [a, b] = pesosAB(c, fase, x.bpm, pos, tot, idx);
   const ka = a * a;
   const kb = b * b;
   out[0] = x.A[0] * ka + x.B[0] * kb;
@@ -483,8 +485,9 @@ export function luzVazia(fixtures) {
 /**
  * Calcula a luz de uma cena num instante.
  * As camadas são aplicadas na ordem: a de baixo na lista ganha nas células que ela pega.
+ * beat: semínimas; compassos: a posição contada em compassos (sem ela, 4/4).
  */
-export function renderizarCena(cena, fixtures, beat, bpm, saida = luzVazia(fixtures)) {
+export function renderizarCena(cena, fixtures, beat, bpm, saida = luzVazia(fixtures), compassos = beat / 4) {
   if (!cena) return saida;
   const cor = [0, 0, 0];
   for (const c of cena.camadas || []) {
@@ -494,6 +497,7 @@ export function renderizarCena(cena, fixtures, beat, bpm, saida = luzVazia(fixtu
     const x = {
       beat,
       bpm,
+      compassos,
       A: hexParaLuz(c.corA),
       B: hexParaLuz(c.corB),
       lista: (Array.isArray(c.cores) ? c.cores : []).map(hexParaLuz)
@@ -616,9 +620,9 @@ export function formatarTempo(seg) {
   return `${String(m).padStart(2, '0')}:${(s - m * 60).toFixed(1).padStart(4, '0')}`;
 }
 
-/** Compasso.tempo (4/4) a partir dos segundos, pro tempo musical das cues. */
-export function formatarCompasso(seg, bpm, offset = 0) {
-  if (!Number.isFinite(seg) || !bpm) return '';
-  const batidas = Math.max(0, (seg - offset) * bpm / 60);
-  return `${Math.floor(batidas / 4) + 1}.${Math.floor(batidas % 4) + 1}`;
+/** Quantos tempos tem o compasso agora e em qual deles está (0 = o primeiro). */
+export function batidaAtual(v) {
+  const tocando = v.reaper.tocando || v.ensaio?.tocando;
+  if (tocando && v.compasso) return { tempos: Math.min(16, v.compasso.num), tempo: v.compasso.tempo - 1 };
+  return { tempos: 4, tempo: ((Math.floor(v.beat) % 4) + 4) % 4 };
 }

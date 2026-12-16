@@ -114,8 +114,23 @@ A saída DMX (`native/dmxout`) é compilada pelo `clang` das Command Line Tools 
 1. **Patch:** cadastra os refletores, o perfil de cada um (quantos canais e em que ordem), o endereço DMX e o grupo (Frente, Fundo, Ribalta…). Vem um exemplo pronto pra apagar ou ajustar. Se o perfil do seu refletor não estiver nos genéricos, copia um parecido e ajusta pelo manual dele.
 2. **Cenas:** cada cena tem camadas; cada camada acende um grupo com um efeito e as cores da identidade. A ordem da lista é a ordem dos botões no palco (teclas `1` a `0`).
 3. **Músicas:** com o MI Playback Manager aberto, o setlist dele aparece aqui sozinho, na mesma ordem, com BPM, duração e o aviso *Sem luz* no que falta programar. A ordem e as músicas só mudam no MI Playback; as cues são daqui e ficam presas à música (pelo identificador da região): reordenar, trocar de setlist ou renomear a região não apaga a luz. Quem sai do setlist vai pra *Fora do setlist*, com as cues. O BPM acompanha o Reaper até você mudar ele aqui. *Sincronizar* busca o setlist na hora e avisa se o MI Playback não responder. Sem o MI Playback, *Do Reaper* cria as músicas a partir das regiões.
-4. **Cues:** a cena que entra em cada ponto da música. Dá pra criar na mão (*Cue aqui*) ou **gravar**: liga *Gravar*, dá play no Reaper e toca as cenas no tempo. Cada toque vira uma cue na batida mais próxima.
-5. **No show:** modo **Automático**. O Reaper toca, cada região puxa a sua música e as cues entram sozinhas, com os efeitos no tempo dela. Pra assumir na mão, é só tocar uma cena (vai pro **Manual**); `A` volta pro automático.
+4. **Linha do tempo:** clica na música. As partes, os compassos e o BPM vêm do Reaper (veja abaixo); você escolhe a luz de cada parte e põe os acentos.
+5. **No show:** modo **Automático**. O Reaper toca, cada região puxa a sua música e as cues entram sozinhas, com os efeitos no tempo dela. Pra assumir na mão, é só tocar uma cena (vai pro **Manual**); `A` ou o próximo play no Reaper voltam pro automático. Pra ficar no manual mesmo depois do play, aperta o botão **Manual**. Trecho sem luz programada fica sem cena.
+
+## Linha do tempo
+
+**No Reaper:** um *marker* no começo de cada parte, dentro da região da música. `Shift + M` cria o marker e já pede o nome: `Intro`, `Verso`, `Refrão 1`, `Refrão 2`… Nomes iguais, com ou sem número, são a mesma parte. Com o MI Playback aberto, elas aparecem aqui sozinhas; *Ler do Reaper*, na linha do tempo, busca na hora e diz o que mudou. Markers que começam com `!` ou `=` (ações e início/fim do render) são ignorados.
+
+- **Luz da parte:** clica na parte e escolhe a cena (ou teclas `1` a `0`). *Valer pras N partes* aplica nas outras de mesmo nome. Sem cena, a parte segue com a luz de antes.
+- **Trocar no meio:** clique duplo na faixa Luz, ou *Trocar a luz no cursor*. Arrasta o começo do bloco pra mudar de lugar.
+- **Acentos:** flash, blackout e strobo por cima da luz. Escolhe o tipo embaixo e clica na faixa. Arrasta pra mover; a duração fica no painel. O clique gruda no começo da parte ou do compasso; com `Shift`, encaixa em 1/4 de batida.
+- **Prévia:** `Espaço` toca dali, sem o Reaper (e sem som). A luz sai também pelo DMX. O Reaper tocando, o GO ou o Automático tiram a prévia do ar.
+- **Gravar:** com o Reaper ou a prévia tocando, cada cena, flash, strobo ou blackout que você tocar entra na batida mais próxima.
+- `←` `→` andam uma batida (com `Shift`, um compasso), `Delete` tira, `⌘Z` desfaz, `⌘` + rolagem aproxima.
+
+**Mudança de compasso e de BPM:** vale a do Reaper, inclusive no meio da música e gradual. A luz é guardada em batidas e presa à parte: mudar o BPM, mover ou renomear o marker não desfaz nada. Marker apagado: a luz fica onde estava. Efeitos de 1 compasso ou mais contam o compasso de verdade (num 5/4, 5 batidas).
+
+Nos acentos programados, o master, o blackout e o flash da mão ganham sempre.
 
 ## Efeitos
 
