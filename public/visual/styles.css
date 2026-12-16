@@ -976,3 +976,111 @@ body.stage-mode #toast { left: 50%; }
 .mais summary:hover { color: var(--diagnostico); }
 .mais[open] summary .ic { transform: rotate(180deg); }
 .mais summary .ic { transition: transform .15s; }
+
+/* ---------- Letra: destaques, mídia entre as frases, tipografia ---------- */
+.editor-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--borda);
+  padding-top: 10px;
+}
+.editor-linha .dica { margin: 0; }
+#editor-linha:empty { display: none; }
+.palavras-destaque { display: flex; flex-wrap: wrap; gap: 5px; }
+.palavra-dest {
+  border: 1px solid var(--borda-media);
+  background: transparent;
+  color: var(--cinza-claro);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color .12s, background .12s, color .12s;
+}
+.palavra-dest:hover { border-color: var(--borda-forte); color: var(--diagnostico); }
+.palavra-dest.est-italica { border-color: var(--cinza-claro); color: var(--diagnostico); }
+.palavra-dest.est-gotica { background: var(--diagnostico); border-color: var(--diagnostico); color: var(--funeral); }
+
+.linha-tempo.midia .lt-texto { color: var(--cinza-claro); }
+.lt-midia { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.midia-grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.midia-grade:empty { display: none; }
+.midia-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  background: var(--funeral);
+  border: 1px solid var(--borda-media);
+  border-radius: 12px;
+  padding: 6px;
+  cursor: pointer;
+  color: var(--cinza-claro);
+  min-width: 0;
+  transition: border-color .15s, background .15s;
+}
+.midia-item:hover, .midia-item:focus-visible { border-color: var(--diagnostico); background: var(--funeral-3); outline: none; }
+.midia-thumb {
+  position: relative;
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.midia-thumb img, .midia-thumb video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.midia-selo { position: absolute; right: 2px; bottom: 2px; display: flex; background: var(--funeral); border-radius: 4px; padding: 2px; color: var(--diagnostico); }
+.midia-nome {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.midia-del {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 1;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: var(--funeral-3);
+  color: var(--cinza-claro);
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity .15s;
+}
+.midia-del.armado { opacity: 1; background: var(--perigo); color: var(--funeral); }
+.midia-item:hover .midia-del { opacity: 1; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--cinza-claro); cursor: pointer; }
+
+.previa-tipo {
+  background: var(--funeral);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 14px 12px;
+  text-align: center;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--diagnostico);
+  overflow-wrap: anywhere;
+}
+.dica-linha { flex-basis: 100%; margin: 0; }
+#alt-caixa { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: 16px; }

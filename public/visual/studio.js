@@ -574,11 +574,11 @@
   // Letra (modo lyric video): selo no canto + a linha atual, nas fontes da marca
   // ---------------------------------------------------------------------------
   const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+  const L = () => window.MI_LETRA;
 
-  function fonteLetra(estilo, px) {
-    if (estilo === 'italica') return `italic 500 ${(px * 1.08).toFixed(1)}px Newsreader, serif`;
-    if (estilo === 'gotica') return `800 ${(px * 1.1).toFixed(1)}px "Grenze Gotisch", serif`;
-    return `500 ${px.toFixed(1)}px ${FONTE_TEXTO}`;
+  /** Fonte de um trecho da letra, pela tipografia da música (fonte, destaques). */
+  function fonteLetra(estilo, px, tipografia) {
+    return L().fonteCanvas(tipografia, estilo, px);
   }
 
   function seloDaBiblioteca() {
@@ -600,12 +600,12 @@
   }
 
   /** Quebra a linha em até 2 linhas na tela; diminui a fonte se precisar. */
-  function montarLinhas(ctx, palavras, base, maxW) {
+  function montarLinhas(ctx, palavras, base, maxW, tipografia) {
     for (let tentativa = 0; tentativa < 6; tentativa++) {
-      ctx.font = fonteLetra('normal', base);
+      ctx.font = fonteLetra('normal', base, tipografia);
       const espaco = ctx.measureText(' ').width;
       const medidas = palavras.map(p => p.trechos.map(t => {
-        ctx.font = fonteLetra(t.estilo, base);
+        ctx.font = fonteLetra(t.estilo, base, tipografia);
         return ctx.measureText(t.texto).width;
       }));
       const larguras = medidas.map(m => m.reduce((a, b) => a + b, 0));
@@ -629,20 +629,83 @@
   }
 
   /** Medidas da linha atual na tela (usadas pro respiro e pro desenho). */
-  function layoutLetra(ctx, w, h, est) {
+  function layoutLetra(ctx, w, h, est, tipografia) {
+    const tp = tipografia || L().TIPOGRAFIA_PADRAO;
+    const linha = L().aplicarCaixa(est.linha, tp.caixa);
     const inicial = Math.min(w * 0.058, h * 0.1);
-    const lay = montarLinhas(ctx, est.linha.palavras, inicial, w * 0.86);
+    const lay = montarLinhas(ctx, linha.palavras, inicial, w * 0.86, tp);
+    lay.palavras = linha.palavras;
+    lay.tipografia = tp;
     lay.lh = lay.base * 1.2;
     lay.largura = Math.max(...lay.linhas.map(l => l.largura));
     lay.altura = lay.linhas.length * lay.lh;
     return lay;
   }
 
+  // ---------------------------------------------------------------------------
+  // Mídia entre as frases: logo da banda, imagem ou vídeo no lugar da linha
+  // ---------------------------------------------------------------------------
+  const chaveLogo = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  function logoDaMidia(cfg, nome) {
+    if (nome) {
+      const k = chaveLogo(nome);
+      const achado = logoLibrary.find(l => chaveLogo(l.name) === k || chaveLogo(l.id) === k);
+      if (achado) return achado;
+    }
+    return logoLibrary.find(l => l.id === cfg.activeLogoId) || logoLibrary.find(l => l.id === 'mi-horizontal') || logoLibrary[0] || null;
+  }
+
+  /** Onde e como a mídia entra (null = ainda não carregou). */
+  function medirMidia(w, h, cfg, letra, midia) {
+    const est = letra.estado;
+    let fonte = null;
+    let nw = 0;
+    let nh = 0;
+    if (midia.tipo === 'logo') {
+      const logo = logoDaMidia(cfg, midia.nome);
+      if (!logo) return null;
+      fonte = cfg.logoStyle === 'original' ? logo.originalCanvas : getTintedLogoCanvas(logo, cfg.colors.logo);
+      nw = logo.w;
+      nh = logo.h;
+    } else {
+      const el = letra.midiaEl;
+      if (!el) return null;
+      nw = el.videoWidth || el.naturalWidth || el.width;
+      nh = el.videoHeight || el.naturalHeight || el.height;
+      if (!nw || !nh) return null;
+      fonte = el;
+    }
+    const entrada = easeOut(est.entrada);
+    let s;
+    if (midia.cheia) {
+      s = Math.max(w / nw, h / nh);
+    } else {
+      const maxW = w * (midia.tipo === 'logo' ? 0.62 * Math.max(0.5, cfg.logoScale / 0.56) : 0.8);
+      const maxH = h * (midia.tipo === 'logo' ? 0.5 * Math.max(0.5, cfg.logoScale / 0.56) : 0.74);
+      s = Math.min(maxW / nw, maxH / nh) * (0.94 + 0.06 * entrada);
+    }
+    return {
+      fonte,
+      dw: nw * s,
+      dh: nh * s,
+      alpha: entrada * est.saida * letra.mix,
+      escondeSelo: midia.cheia || midia.tipo === 'logo'
+    };
+  }
+
+  function desenharMidia(ctx, w, h, q) {
+    if (!q || q.alpha <= 0.002) return;
+    ctx.save();
+    ctx.globalAlpha = q.alpha;
+    ctx.drawImage(q.fonte, (w - q.dw) / 2, (h - q.dh) / 2, q.dw, q.dh);
+    ctx.restore();
+  }
+
   function desenharLetra(ctx, w, h, cfg, letra, lay) {
     const est = letra.estado;
     if (!est || !lay) return;
-    const palavras = est.linha.palavras;
-    const { linhas, medidas, espaco, base, lh } = lay;
+    const palavras = lay.palavras;
+    const { linhas, medidas, espaco, base, lh, tipografia } = lay;
 
     const aEntrada = easeOut(est.entrada);
     const alphaLinha = aEntrada * est.saida * letra.mix;
@@ -667,7 +730,7 @@
         ctx.globalAlpha = alphaLinha * (0.34 + 0.66 * p);
         const dy = porPalavra ? (1 - p) * base * 0.08 : 0;
         palavras[k].trechos.forEach((t, ti) => {
-          ctx.font = fonteLetra(t.estilo, base);
+          ctx.font = fonteLetra(t.estilo, base, tipografia);
           ctx.fillText(t.texto, x, y + dy);
           x += medidas[k][ti];
         });
@@ -727,13 +790,17 @@
 
     // Modo letra: o respiro abre do tamanho da linha (o shader mede em unidades do lado menor)
     const mixLetra = letra ? letra.mix : 0;
-    const layLetra = mixLetra > 0 && letra.estado ? layoutLetra(pipe.ctx, w, h, letra.estado) : null;
+    const estLetra = mixLetra > 0 && letra.estado ? letra.estado : null;
+    const midia = estLetra && estLetra.linha.midia ? estLetra.linha.midia : null;
+    const layLetra = estLetra && !midia ? layoutLetra(pipe.ctx, w, h, estLetra, letra.tipografia) : null;
+    const quadroMidia = midia ? medirMidia(w, h, cfg, letra, midia) : null;
     if (mixLetra > 0) {
       const minDim = Math.min(w, h);
-      if (layLetra) {
-        // Respiro só do tamanho do bloco de texto: o resto da cena continua à vista
-        const alvoX = Math.max(0.3, (layLetra.largura / 2 / minDim + 0.03) / 0.62);
-        const alvoY = Math.max(0.12, (layLetra.altura / 2 / minDim) / 0.75);
+      const bloco = layLetra || (quadroMidia && !midia.cheia ? { largura: quadroMidia.dw, altura: quadroMidia.dh } : null);
+      if (bloco) {
+        // Respiro só do tamanho do bloco de texto (ou da imagem): o resto da cena continua à vista
+        const alvoX = Math.max(0.3, (bloco.largura / 2 / minDim + 0.03) / 0.62);
+        const alvoY = Math.max(0.12, (bloco.altura / 2 / minDim) / 0.75);
         const h0 = pipe.haloLetra || { x: alvoX, y: alvoY };
         pipe.haloLetra = { x: h0.x + (alvoX - h0.x) * 0.2, y: h0.y + (alvoY - h0.y) * 0.2 };
       }
@@ -779,8 +846,10 @@
 
     renderHeroComAlpha(pipe, w, h, phase, cfg, bass, 1 - mixLetra);
     if (mixLetra > 0.001) {
-      desenharSelo(pipe.ctx, w, h, cfg, mixLetra);
-      desenharLetra(pipe.ctx, w, h, cfg, letra, layLetra);
+      const semSelo = quadroMidia && quadroMidia.escondeSelo ? quadroMidia.alpha : 0;
+      desenharSelo(pipe.ctx, w, h, cfg, mixLetra * (1 - semSelo));
+      if (midia) desenharMidia(pipe.ctx, w, h, quadroMidia);
+      else desenharLetra(pipe.ctx, w, h, cfg, letra, layLetra);
     }
 
     if (blackout > 0.002) {
@@ -912,6 +981,7 @@
       strobe: state.strobeAmount,
       blackout: state.blackoutAmount
     }, letra);
+    if (window.MI_MIDIAS) window.MI_MIDIAS.fimDoQuadro();
 
     if (loopFillEl) loopFillEl.style.width = `${(state.phase * 100).toFixed(1)}%`;
     if (loopReadoutEl) {
@@ -968,6 +1038,7 @@
     // Música com letra: o vídeo tem o tamanho da música e a cena segue em loop por baixo
     const musica = jobCfg.musica || null;
     const linhasMusica = musica ? window.MI_LETRA.analisarTexto(musica.texto) : null;
+    const tipografiaMusica = musica ? window.MI_LETRA.tipografiaDe(musica) : null;
     const duracao = musica ? window.MI_LETRA.duracaoDaMusica(musica, linhasMusica) : jobCfg.loopDuration;
     if (musica && !(duracao > 0)) throw new Error(`"${musica.nome}" não tem duração nem tempos marcados`);
     const totalFrames = Math.max(2, Math.round(duracao * fps));
@@ -1012,10 +1083,17 @@
         if (musica) {
           const t = i / fps;
           exactPhase = (t / jobCfg.loopDuration) % 1;
+          const estado = window.MI_LETRA.linhaNoTempo(linhasMusica, musica.tempos, t, duracao);
+          const midia = estado && estado.linha.midia;
           letraQuadro = {
             mix: 1,
             estilo: musica.estilo,
-            estado: window.MI_LETRA.linhaNoTempo(linhasMusica, musica.tempos, t, duracao)
+            estado,
+            tipografia: tipografiaMusica,
+            // Vídeo: busca o quadro exato daquele instante antes de desenhar
+            midiaEl: midia && midia.tipo !== 'logo' && window.MI_MIDIAS
+              ? await window.MI_MIDIAS.quadroExato(midia, t - estado.inicio)
+              : null
           };
         }
         renderFrameToPipeline(exportPipe, w, h, exactPhase, jobCfg, null, letraQuadro);
@@ -1698,8 +1776,8 @@
         document.fonts.load(`900 64px ${FONTE_TITULO}`),
         document.fonts.load(`600 32px ${FONTE_TEXTO}`),
         document.fonts.load(`500 32px ${FONTE_TEXTO}`),
-        document.fonts.load('italic 500 32px Newsreader'),
-        document.fonts.load('800 32px "Grenze Gotisch"')
+        // Todas as fontes que a letra pode usar no telão
+        ...window.MI_LETRA.FONTES.map(f => document.fonts.load(window.MI_LETRA.fonteCanvas({ fonte: f.id }, 'normal', 32)))
       ]);
     } catch {}
 

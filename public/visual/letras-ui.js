@@ -300,16 +300,23 @@
     if (Math.abs(alvo - mix) < 0.002) mix = alvo;
 
     let estado = null;
+    let t = 0;
     if (m && a.t !== null) {
       alinharTempos(m);
-      estado = L.linhaNoTempo(linhasDe(m), m.tempos, a.t + prefs.adiantarMs / 1000, m.duracao);
+      t = a.t + prefs.adiantarMs / 1000;
+      estado = L.linhaNoTempo(linhasDe(m), m.tempos, t, m.duracao);
     }
     if (now - ultimoStatus > 100) {
       ultimoStatus = now;
       atualizarStatus(a, estado);
     }
     if (mix <= 0) return null;
-    return { mix, estilo: prefs.estilo, estado };
+    // Imagem ou vídeo entre as frases: o vídeo anda junto com a música
+    const midia = estado && estado.linha.midia;
+    const midiaEl = midia && midia.tipo !== 'logo' && window.MI_MIDIAS
+      ? window.MI_MIDIAS.paraTela(midia, t - estado.inicio, Boolean(a && a.tocando))
+      : null;
+    return { mix, estilo: prefs.estilo, estado, tipografia: L.tipografiaDe(m), midiaEl };
   }
 
   function alternarLetra() {
@@ -369,17 +376,40 @@
   const iaEmAndamento = new Map(); // musicaId -> { etapa, progresso, trabalhoId }
   const iaErros = new Map();       // musicaId -> mensagem
   const temposAntesDaIA = new Map();
+  const iaDepoisDeInstalar = new Set(); // músicas que pediram a IA antes de ela estar instalada
   let filaIA = Promise.resolve();
 
   async function atualizarIA() {
     try { Object.assign(ia, await (await fetch('/api/ia/estado')).json(), { verificado: true }); } catch {}
     if (ia.instalando) setTimeout(atualizarIA, 2000);
-    else if (ia.instalado) musicas.forEach(talvezMarcarSozinho);
+    else if (ia.instalado) {
+      musicas.forEach(talvezMarcarSozinho);
+      for (const id of iaDepoisDeInstalar) { const m = musicaPorId(id); if (m) marcarSozinho(m); }
+      iaDepoisDeInstalar.clear();
+    } else if (iaDepoisDeInstalar.size && ia.falhou) {
+      iaDepoisDeInstalar.clear();
+      toast('A instalação da IA não terminou. Tenta de novo pelo botão.');
+    }
     redesenharEstado();
   }
   async function instalarIA() {
     await fetch('/api/ia/instalar', { method: 'POST' });
     atualizarIA();
+  }
+
+  /** Botão "Casar com o áudio": instala a IA na primeira vez e depois marca a música. */
+  function casarComAudio(m) {
+    if (!m.audio) return toast('Falta o áudio desta música.');
+    if (!L.linhasCantadas(linhasDe(m)).length) return toast('Cola a letra primeiro.');
+    if (ia.instalado) {
+      marcarSozinho(m);
+      const passo = $('passo');
+      if (passo) passo.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    iaDepoisDeInstalar.add(m.id);
+    if (!ia.instalando) instalarIA();
+    toast('Instalando a IA (só na primeira vez). Quando terminar, ela casa a letra sozinha.');
   }
 
   /** Áudio guardado → mono 16 kHz (o que o Whisper usa) + se parece stem de voz. */
@@ -409,7 +439,7 @@
 
   function talvezMarcarSozinho(m) {
     if (!ia.instalado || !m.audio || iaEmAndamento.has(m.id) || iaErros.has(m.id)) return;
-    if (!linhasDe(m).length || temTempos(m)) return;
+    if (!L.linhasCantadas(linhasDe(m)).length || temTempos(m)) return;
     marcarSozinho(m);
   }
 
@@ -434,7 +464,7 @@
       if (!m.audio.tipo) m.audio.tipo = tipo;
       m.audio.duracao = duracao;
       if (!regiaoDaMusica(m)) m.duracao = duracao;
-      const meta = new TextEncoder().encode(JSON.stringify({ texto: linhasDe(m).map((l) => l.texto).join('\n'), fonte: m.audio.tipo }));
+      const meta = new TextEncoder().encode(JSON.stringify({ texto: L.linhasCantadas(linhasDe(m)).map((l) => l.texto).join('\n'), fonte: m.audio.tipo }));
       const cab = new Uint8Array(4);
       new DataView(cab.buffer).setUint32(0, meta.length);
       andamento.etapa = 'enviando';
@@ -452,8 +482,15 @@
       if (t.estado === 'cancelado') return;
       if (t.estado !== 'pronto') throw new Error(t.erro || 'A marcação falhou.');
       alinharTempos(m);
-      if (temTempos(m)) temposAntesDaIA.set(m.id, JSON.parse(JSON.stringify(m.tempos)));
-      m.tempos = L.casarAlinhamento(linhasDe(m), t.palavras);
+      const antes = JSON.parse(JSON.stringify(m.tempos));
+      if (temTempos(m)) temposAntesDaIA.set(m.id, antes);
+      const linhasIA = linhasDe(m);
+      m.tempos = L.casarAlinhamento(linhasIA, t.palavras);
+      // Mídia que você já posicionou na mão continua onde estava
+      linhasIA.forEach((l, i) => {
+        const velho = antes[i];
+        if (l.midia && velho && velho.chave === l.chave && L.marcado(velho.inicio)) m.tempos[i] = { ...velho };
+      });
       await salvar(m);
       const n = paraConferir(m);
       toast(n ? `${m.nome}: pronta. ${n} ${n === 1 ? 'linha' : 'linhas'} pra conferir.` : `${m.nome}: pronta.`);
@@ -543,7 +580,7 @@
   // ---------------------------------------------------------------------------
   // Tela: lista de músicas
   // ---------------------------------------------------------------------------
-  const ui = { vista: 'lista', editandoId: null, selecionada: 0, ajustes: false };
+  const ui = { vista: 'lista', editandoId: null, selecionada: 0, ajustes: false, cheia: false };
   const editando = () => (ui.editandoId ? musicaPorId(ui.editandoId) : null);
   const painel = () => $('letras-painel');
 
@@ -705,7 +742,7 @@
       <section class="sec card">
         <div class="sec-head"><span class="rotulo">Letra</span><span id="cont-linhas" class="rotulo"></span></div>
         <textarea id="letra-texto" class="campo letra-texto" rows="8" spellcheck="false" placeholder="Cola a letra aqui. Cada linha aparece sozinha no telão.">${esc(m.texto)}</textarea>
-        <p class="dica"><code>*palavra*</code> sai em <span class="f-serifa-italica">itálico</span>, <code>**palavra**</code> em <span class="f-gotica">gótica</span>. Linha vazia separa estrofe; <code>[Refrão]</code> não aparece.</p>
+        <p class="dica"><code>*palavra*</code> sai no destaque 1, <code>**palavra**</code> no destaque 2 (ou clica nas palavras embaixo). Linha vazia separa estrofe; <code>[Refrão]</code> não aparece. <code>[logo]</code>, <code>[imagem: foto.jpg]</code> e <code>[video: clipe.mp4]</code> entram entre as frases.</p>
       </section>
 
       <section id="card-linhas" class="sec card" ${linhasDe(m).length ? '' : 'hidden'}>
@@ -713,7 +750,42 @@
         <div id="legenda-marcacao" class="legenda" hidden></div>
         <p id="aviso-fonte" class="dica"></p>
         <ol id="lista-linhas" class="lista-linhas"></ol>
+        <div id="editor-linha"></div>
         <div id="acoes-linha" class="row quebra"></div>
+      </section>
+
+      <section id="card-midias" class="sec card" ${linhasDe(m).length ? '' : 'hidden'}>
+        <div class="sec-head"><span class="rotulo">Logo e imagens entre as frases</span></div>
+        <p id="midia-onde" class="dica"></p>
+        <div id="midias-grade" class="midia-grade"></div>
+        <label class="check"><input id="chk-cheia" type="checkbox" ${ui.cheia ? 'checked' : ''} /> Ocupar a tela toda</label>
+        <div id="drop-midia" class="dropzone">
+          ${ic('upload', 16)}
+          <strong>Arrasta imagem ou vídeo</strong>
+          <small>PNG, JPG, SVG, GIF, MP4, MOV… Entra depois da linha selecionada e fica guardado pras outras músicas.</small>
+          <input type="file" accept="image/*,video/*,.png,.jpg,.jpeg,.webp,.gif,.svg,.mp4,.mov,.m4v,.webm" multiple hidden />
+        </div>
+      </section>
+
+      <section id="card-tipografia" class="sec card">
+        <div class="sec-head"><span class="rotulo">Tipografia no telão</span></div>
+        <div id="previa-tipo" class="previa-tipo"></div>
+        <label class="campo-rotulado"><span class="rotulo">Fonte da letra</span>
+          <select id="sel-fonte" class="campo" data-campo="fonte">${opcoesFonte(L.tipografiaDe(m).fonte)}</select>
+        </label>
+        <div class="grid-2">
+          <label class="campo-rotulado"><span class="rotulo">Destaque 1 · *</span>
+            <select id="sel-italica" class="campo" data-campo="italica">${opcoesFonte(L.tipografiaDe(m).italica)}</select>
+          </label>
+          <label class="campo-rotulado"><span class="rotulo">Destaque 2 · **</span>
+            <select id="sel-gotica" class="campo" data-campo="gotica">${opcoesFonte(L.tipografiaDe(m).gotica)}</select>
+          </label>
+        </div>
+        <div class="campo-rotulado"><span class="rotulo">Maiúsculas</span>
+          <div id="alt-caixa" class="alternador grid-2">
+            ${L.CAIXAS.map((c) => `<button data-v="${c.id}" class="${L.tipografiaDe(m).caixa === c.id ? 'active' : ''}">${esc(c.nome)}</button>`).join('')}
+          </div>
+        </div>
       </section>
 
       <section class="sec card">
@@ -763,7 +835,220 @@
 
     renderPasso();
     renderLinhas();
+    renderMidias();
     ligarEditor(m);
+    if (window.MI_MIDIAS) window.MI_MIDIAS.atualizar().then(() => { if (ui.vista === 'editor') renderMidias(); });
+  }
+
+  const opcoesFonte = (atual) => L.FONTES.map((f) => `<option value="${f.id}" ${f.id === atual ? 'selected' : ''}>${esc(f.nome)}</option>`).join('');
+
+  // ---------------------------------------------------------------------------
+  // Tipografia (fonte, destaques, maiúsculas) e a prévia dela
+  // ---------------------------------------------------------------------------
+  function mudarTipografia(m, campo, valor) {
+    m.tipografia = { ...L.tipografiaDe(m), [campo]: valor };
+    salvarDepois(m, 300);
+    renderLinhas();
+  }
+
+  /** Trecho em HTML com a fonte que ele vai ter no telão. */
+  function htmlTrecho(t, tp, base = false) {
+    if (t.estilo === 'normal' && !base) return esc(t.texto);
+    const id = t.estilo === 'italica' ? tp.italica : t.estilo === 'gotica' ? tp.gotica : tp.fonte;
+    return `<span style="${L.fonteCss(id)}">${esc(t.texto)}</span>`;
+  }
+
+  function renderPrevia() {
+    const m = editando();
+    const el = $('previa-tipo');
+    if (!m || !el) return;
+    const tp = L.tipografiaDe(m);
+    const linhas = linhasDe(m);
+    let linha = linhas[ui.selecionada];
+    if (!linha || linha.midia) linha = L.linhasCantadas(linhas)[0];
+    if (!linha) { el.innerHTML = `<span style="${L.fonteCss(tp.fonte)}">A letra aparece assim</span>`; return; }
+    const final = L.aplicarCaixa(linha, tp.caixa);
+    el.innerHTML = final.palavras.map((p) => p.trechos.map((t) => htmlTrecho(t, tp, true)).join('')).join(' ');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mídia entre as frases (logo, imagem, vídeo)
+  // ---------------------------------------------------------------------------
+  /** Põe a mídia depois da linha selecionada, com um tempo já estimado. */
+  function inserirMidia(m, midia) {
+    alinharTempos(m);
+    const linhas = linhasDe(m);
+    const sel = linhas[ui.selecionada];
+    const brutas = String(m.texto || '').split(/\r?\n/);
+    const pos = sel ? sel.fonteIdx + 1 : brutas.length;
+    brutas.splice(pos, 0, L.tagDaMidia(midia));
+    m.texto = brutas.join('\n');
+    alinharTempos(m);
+    const novas = linhasDe(m);
+    const i = novas.findIndex((l) => l.fonteIdx === pos);
+    if (i >= 0) {
+      const prev = m.tempos[i - 1];
+      const next = m.tempos[i + 1];
+      let ini = null;
+      if (prev && L.marcado(prev.inicio)) {
+        const pal = Array.isArray(prev.palavras) ? prev.palavras.filter(L.marcado) : [];
+        ini = L.marcado(prev.fim) ? prev.fim : (pal.length ? Math.max(...pal) : prev.inicio) + 1.2;
+      } else if (i === 0) {
+        ini = 0;
+      }
+      if (next && L.marcado(next.inicio) && (ini === null || ini > next.inicio - 0.3)) {
+        ini = Math.max(prev && L.marcado(prev.inicio) ? prev.inicio + 0.1 : 0, next.inicio - 0.3);
+      }
+      m.tempos[i] = { chave: novas[i].chave, inicio: ini, fim: null, palavras: null, confianca: null };
+      ui.selecionada = i;
+    }
+    const ta = $('letra-texto');
+    if (ta) ta.value = m.texto;
+    salvarDepois(m, 0);
+    renderLinhas();
+    renderPasso();
+    toast(`${novas[i] ? novas[i].texto : 'Mídia'} entrou${sel ? ' depois da linha selecionada' : ' no fim'}. Ajusta com ← →.`);
+  }
+
+  function tirarLinhaDoTexto(m, linha) {
+    const brutas = String(m.texto || '').split(/\r?\n/);
+    if (!(linha.fonteIdx >= 0 && linha.fonteIdx < brutas.length)) return;
+    brutas.splice(linha.fonteIdx, 1);
+    m.texto = brutas.join('\n');
+    alinharTempos(m);
+    ui.selecionada = Math.max(0, Math.min(ui.selecionada, linhasDe(m).length - 1));
+    const ta = $('letra-texto');
+    if (ta) ta.value = m.texto;
+    salvarDepois(m, 0);
+    renderLinhas();
+    renderPasso();
+  }
+
+  function trocarCheia(m, linha) {
+    const brutas = String(m.texto || '').split(/\r?\n/);
+    brutas[linha.fonteIdx] = L.tagDaMidia({ ...linha.midia, cheia: !linha.midia.cheia });
+    m.texto = brutas.join('\n');
+    alinharTempos(m);
+    const ta = $('letra-texto');
+    if (ta) ta.value = m.texto;
+    salvarDepois(m, 0);
+    renderLinhas();
+  }
+
+  function textoOnde(m) {
+    const sel = linhasDe(m)[ui.selecionada];
+    if (!sel) return 'Clica num logo ou imagem pra pôr no fim da letra.';
+    const t = sel.texto.length > 40 ? `${sel.texto.slice(0, 40)}…` : sel.texto;
+    return `Clica num logo ou imagem pra pôr depois de “${t}” (a linha selecionada). Ele fica na tela até a próxima linha.`;
+  }
+
+  function renderMidias() {
+    const m = editando();
+    const grade = $('midias-grade');
+    if (!m || !grade) return;
+    $('card-midias').hidden = !linhasDe(m).length;
+    setTexto($('midia-onde'), textoOnde(m));
+    const logos = (app().logoLibrary || []).map((l) => `
+      <button class="midia-item" data-tipo="logo" data-nome="${esc(l.name)}" title="Logo: ${esc(l.name)}">
+        <span class="midia-thumb"><img src="${l.thumbUrl}" alt="" /></span>
+        <span class="midia-nome">${esc(l.name)}</span>
+      </button>`).join('');
+    const lista = window.MI_MIDIAS ? window.MI_MIDIAS.lista : [];
+    const outras = lista.map((x) => `
+      <div class="midia-item" data-tipo="${x.tipo}" data-nome="${esc(x.nome)}" role="button" tabindex="0" title="${esc(x.nome)}">
+        <button class="midia-del" data-apagar="${esc(x.nome)}" title="Apagar da biblioteca" aria-label="Apagar">${ic('x', 11)}</button>
+        <span class="midia-thumb">${x.tipo === 'video'
+          ? `<video src="${window.MI_MIDIAS.url(x.nome)}#t=0.5" muted preload="metadata"></video><i class="midia-selo">${ic('film', 11)}</i>`
+          : `<img src="${window.MI_MIDIAS.url(x.nome)}" alt="" loading="lazy" />`}</span>
+        <span class="midia-nome">${esc(x.nome)}</span>
+      </div>`).join('');
+    grade.innerHTML = logos + outras;
+    grade.querySelectorAll('.midia-item').forEach((el) => {
+      const inserir = () => inserirMidia(m, { tipo: el.dataset.tipo, nome: el.dataset.nome, cheia: ui.cheia });
+      el.addEventListener('click', (e) => { if (!e.target.closest('.midia-del')) inserir(); });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inserir(); } });
+    });
+    grade.querySelectorAll('.midia-del').forEach((b) => {
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        if (!b.classList.contains('armado')) {
+          b.classList.add('armado');
+          b.innerHTML = 'Apagar?';
+          setTimeout(() => { b.classList.remove('armado'); b.innerHTML = ic('x', 11); }, 3000);
+          return;
+        }
+        try {
+          await window.MI_MIDIAS.apagar(b.dataset.apagar);
+          toast('Apagada da biblioteca. Onde ela estava na letra, a tela fica vazia.');
+        } catch (err) { toast(err.message); }
+        renderMidias();
+      };
+    });
+  }
+
+  async function soltarMidias(m, arquivos) {
+    const lista = Array.from(arquivos).filter((f) => window.MI_MIDIAS.aceita(f));
+    if (!lista.length) return toast('Isso não parece imagem nem vídeo.');
+    for (const f of lista) {
+      toast(`Guardando ${f.name}…`);
+      try {
+        const midia = await window.MI_MIDIAS.enviar(f);
+        inserirMidia(m, { tipo: midia.tipo, nome: midia.nome, cheia: ui.cheia });
+      } catch (err) {
+        toast(`${f.name}: ${err.message}`);
+      }
+    }
+    renderMidias();
+  }
+
+  /** Embaixo da lista: destaques da linha selecionada (ou opções da mídia selecionada). */
+  function renderEditorLinha() {
+    const el = $('editor-linha');
+    const m = editando();
+    if (!el || !m) return;
+    const linha = linhasDe(m)[ui.selecionada];
+    if (marc.modo || !linha) { el.innerHTML = ''; return; }
+    if (linha.midia) {
+      el.innerHTML = `
+        <div class="editor-linha">
+          <span class="rotulo">${esc(linha.texto)} · fica até a próxima linha</span>
+          <div class="row quebra">
+            <button id="btn-midia-cheia" class="btn ${linha.midia.cheia ? 'secundario' : 'fantasma'} sm">${linha.midia.cheia ? 'Tela toda' : 'No centro'} · trocar</button>
+            <button id="btn-midia-tirar" class="btn perigo sm">Tirar desta música</button>
+          </div>
+        </div>`;
+      $('btn-midia-cheia').onclick = () => trocarCheia(m, linha);
+      confirmarDuasVezes($('btn-midia-tirar'), 'Clica de novo pra tirar', () => tirarLinhaDoTexto(m, linha));
+      return;
+    }
+    const tp = L.tipografiaDe(m);
+    const final = L.aplicarCaixa(linha, tp.caixa);
+    const nomes = { normal: 'normal', italica: 'destaque 1', gotica: 'destaque 2' };
+    el.innerHTML = `
+      <div class="editor-linha">
+        <span class="rotulo">Destaques desta linha · clica na palavra</span>
+        <div class="palavras-destaque">
+          ${linha.palavras.map((p, k) => {
+            const est = L.estiloDaPalavra(p);
+            const fonte = est === 'italica' ? tp.italica : est === 'gotica' ? tp.gotica : null;
+            return `<button class="palavra-dest est-${est}" data-k="${k}" title="${nomes[est]}" ${fonte ? `style="${L.fonteCss(fonte)}"` : ''}>${esc(final.palavras[k].texto)}</button>`;
+          }).join('')}
+        </div>
+        <small class="dica">Cada clique troca: normal → destaque 1 → destaque 2. O guia pede no máximo 3 destaques por linha.</small>
+      </div>`;
+    el.querySelectorAll('.palavra-dest').forEach((b) => {
+      b.onclick = () => {
+        const k = Number(b.dataset.k);
+        const atual = L.estiloDaPalavra(linha.palavras[k]);
+        const prox = atual === 'normal' ? 'italica' : atual === 'italica' ? 'gotica' : 'normal';
+        m.texto = L.trocarEstiloDaPalavra(m.texto, linha, k, prox);
+        const ta = $('letra-texto');
+        if (ta) ta.value = m.texto;
+        alinharTempos(m);
+        salvarDepois(m, 300);
+        renderLinhas();
+      };
+    });
   }
 
   /** O próximo passo da música, numa frase só. */
@@ -835,6 +1120,7 @@
       if (!m || ui.editandoId === m.id) {
         renderPasso();
         if (m && !iaEmAndamento.has(m.id)) renderLinhas();
+        else renderAcoesLinha();
       }
       return;
     }
@@ -848,11 +1134,14 @@
     }
   }
 
-  function htmlDaLinha(linha, palavraProxima = -1) {
-    return linha.palavras.map((p, k) => {
-      const corpo = p.trechos.map((t) => (t.estilo === 'normal'
-        ? esc(t.texto)
-        : `<span class="${t.estilo === 'italica' ? 'f-serifa-italica' : 'f-gotica'}">${esc(t.texto)}</span>`)).join('');
+  function htmlDaLinha(linha, palavraProxima = -1, tp = L.TIPOGRAFIA_PADRAO) {
+    if (linha.midia) {
+      const icone = linha.midia.tipo === 'video' ? 'film' : 'image';
+      return `<span class="lt-midia">${ic(icone, 12)} ${esc(linha.texto)}</span>`;
+    }
+    const final = L.aplicarCaixa(linha, tp.caixa);
+    return final.palavras.map((p, k) => {
+      const corpo = p.trechos.map((t) => htmlTrecho(t, tp)).join('');
       return k === palavraProxima ? `<mark>${corpo}</mark>` : corpo;
     }).join(' ');
   }
@@ -862,22 +1151,29 @@
     const lista = $('lista-linhas');
     if (!m || !lista) return;
     const linhas = linhasDe(m);
+    const tipo = L.tipografiaDe(m);
     $('card-linhas').hidden = !linhas.length;
-    setTexto($('cont-linhas'), linhas.length ? `${linhas.length} ${linhas.length === 1 ? 'linha' : 'linhas'}` : '');
+    const cantadas = L.linhasCantadas(linhas).length;
+    const nMidias = linhas.length - cantadas;
+    setTexto($('cont-linhas'), linhas.length
+      ? `${cantadas} ${cantadas === 1 ? 'linha' : 'linhas'}${nMidias ? ` · ${nMidias} ${nMidias === 1 ? 'mídia' : 'mídias'}` : ''}`
+      : '');
     lista.innerHTML = linhas.map((linha, i) => {
       const tp = m.tempos[i] || {};
       const proxima = marc.modo === 'palavras' && i === ui.selecionada ? marc.palavra : -1;
       const classes = ['linha-tempo'];
+      if (linha.midia) classes.push('midia');
       if (i === ui.selecionada) classes.push('sel');
       if (marc.modo === 'linhas' && i === marc.proxima) classes.push('alvo');
       const extras = [];
       if (L.marcado(tp.confianca) && tp.confianca < 0.45) extras.push('<span class="alerta">conferir</span>');
       if (L.marcado(tp.fim)) extras.push(`some em ${L.formatarTempo(tp.fim)}`);
+      if (linha.midia && linha.midia.cheia) extras.push('tela toda');
       if (linha.destaques > 3) extras.push(`<span class="alerta">${linha.destaques} destaques (máx. 3)</span>`);
       return `
         <li class="${classes.join(' ')}" data-i="${i}">
           <span class="lt-tempo">${L.formatarTempo(tp.inicio)}</span>
-          <span class="lt-texto">${htmlDaLinha(linha, proxima)}${extras.length ? `<small>${extras.join(' · ')}</small>` : ''}</span>
+          <span class="lt-texto">${htmlDaLinha(linha, proxima, tipo)}${extras.length ? `<small>${extras.join(' · ')}</small>` : ''}</span>
         </li>`;
     }).join('');
     lista.querySelectorAll('.linha-tempo').forEach((el) => {
@@ -892,8 +1188,15 @@
       const alvo = lista.querySelector('.alvo') || lista.querySelector('.sel');
       if (alvo) alvo.scrollIntoView({ block: 'nearest' });
     }
+    renderEditorLinha();
     renderAcoesLinha();
     renderLegenda();
+    renderPrevia();
+    const card = $('card-midias');
+    if (card) {
+      card.hidden = !linhas.length;
+      setTexto($('midia-onde'), textoOnde(m));
+    }
   }
 
   function renderAcoesLinha() {
@@ -906,12 +1209,28 @@
       $('btn-parar-marcacao').onclick = pararMarcacao;
       return;
     }
-    el.innerHTML = fonteOk ? `
-      <button id="btn-marcar-linhas" class="btn secundario sm" title="Toca a música e você aperta Espaço no começo de cada linha">${ic('timer', 13)} Remarcar na mão daqui</button>
-      <button id="btn-marcar-palavras" class="btn fantasma sm" title="Espaço em cada palavra desta linha">Marcar as palavras desta linha</button>` : '';
+    const sel = linhasDe(m)[ui.selecionada];
+    const rodando = iaEmAndamento.has(m.id);
+    const rotuloIA = rodando ? 'Casando…' : ia.instalando ? 'Instalando a IA…' : 'Casar com o áudio (IA)';
+    const dicaIA = !m.audio ? ''
+      : ia.instalando ? `<p class="dica dica-linha">Instalando a IA: ${esc(ia.passo || 'começando')}… Depois ela casa a letra sozinha.</p>`
+        : !ia.instalado ? '<p class="dica dica-linha">A IA escuta o áudio e acha onde cada linha e palavra é cantada. Na primeira vez ela instala (~1,4 GB, roda aqui no Mac).</p>'
+          : '';
+    el.innerHTML = `
+      ${m.audio ? `<button id="btn-ia-casar" class="btn primario sm" ${rodando || ia.instalando ? 'disabled' : ''} title="A IA escuta o áudio e acha onde cada linha e cada palavra é cantada. Roda aqui no Mac.">${ic('wand-sparkles', 13)} ${rotuloIA}</button>` : ''}
+      ${dicaIA}
+      ${fonteOk ? `
+        <button id="btn-marcar-linhas" class="btn secundario sm" title="Toca a música e você aperta Espaço no começo de cada linha">${ic('timer', 13)} Remarcar na mão daqui</button>
+        ${sel && !sel.midia ? '<button id="btn-marcar-palavras" class="btn fantasma sm" title="Espaço em cada palavra desta linha">Marcar as palavras desta linha</button>' : ''}` : ''}`;
+    const casar = $('btn-ia-casar');
+    if (casar && !casar.disabled) {
+      if (temTempos(m)) confirmarDuasVezes(casar, 'Clica de novo: refaz os tempos de todas as linhas', () => casarComAudio(m));
+      else casar.onclick = () => casarComAudio(m);
+    }
     if (fonteOk) {
       $('btn-marcar-linhas').onclick = () => iniciarMarcacao('linhas');
-      $('btn-marcar-palavras').onclick = () => iniciarMarcacao('palavras');
+      const palavras = $('btn-marcar-palavras');
+      if (palavras) palavras.onclick = () => iniciarMarcacao('palavras');
     }
   }
 
@@ -932,6 +1251,21 @@
       timerTexto = setTimeout(() => { talvezMarcarSozinho(m); renderPasso(); }, 1500);
       renderPasso();
     });
+
+    // Tipografia no telão
+    ['sel-fonte', 'sel-italica', 'sel-gotica'].forEach((id) => {
+      $(id).addEventListener('change', (e) => mudarTipografia(m, e.target.dataset.campo, e.target.value));
+    });
+    document.querySelectorAll('#alt-caixa button').forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll('#alt-caixa button').forEach((x) => x.classList.toggle('active', x === b));
+        mudarTipografia(m, 'caixa', b.dataset.v);
+      };
+    });
+
+    // Mídia entre as frases
+    $('chk-cheia').addEventListener('change', (e) => { ui.cheia = e.target.checked; });
+    ligarSoltar($('drop-midia'), (files) => soltarMidias(m, files));
 
     if (m.audio) {
       $('pl-play').onclick = () => {
@@ -1081,6 +1415,8 @@
     if (!m) return;
     alinharTempos(m);
     if (!linhasDe(m).length) return toast('Cola a letra primeiro.');
+    const sel = linhasDe(m)[ui.selecionada];
+    if (modo === 'palavras' && (!sel || sel.midia)) return toast('Seleciona uma linha cantada.');
     marc.modo = modo;
     marc.desfazer = [];
     marc.proxima = ui.selecionada;
@@ -1210,7 +1546,7 @@
       ...base,
       ...v,
       colors: { ...base.colors, ...(v.colors || {}) },
-      musica: JSON.parse(JSON.stringify({ nome: m.nome, texto: m.texto, tempos: m.tempos, duracao: m.duracao, estilo: prefs.estilo }))
+      musica: JSON.parse(JSON.stringify({ nome: m.nome, texto: m.texto, tempos: m.tempos, duracao: m.duracao, estilo: prefs.estilo, tipografia: L.tipografiaDe(m) }))
     };
   }
 

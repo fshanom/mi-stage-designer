@@ -63,14 +63,171 @@
     return { original, texto: limpo, chave: normalizarNome(limpo), palavras, destaques };
   }
 
-  /** Texto colado → linhas. Linha vazia separa estrofe; [Refrão] e afins são rótulos e não aparecem. */
+  // ---------------------------------------------------------------------------
+  // Mídia entre as frases: uma linha [logo], [imagem: x.jpg] ou [video: x.mp4]
+  // (", cheia" no fim ocupa a tela toda). Entra na linha do tempo como uma linha.
+  // ---------------------------------------------------------------------------
+  const RE_MIDIA = /^\[\s*(logo|imagem|img|foto|v[ií]deo)\s*(?::\s*([^\],]*?))?\s*(?:,\s*(cheia|tela cheia))?\s*\]$/i;
+
+  function analisarMidia(original) {
+    const m = RE_MIDIA.exec(original);
+    if (!m) return null;
+    const bruto = normalizarNome(m[1]);
+    const tipo = bruto === 'logo' ? 'logo' : bruto === 'video' ? 'video' : 'imagem';
+    const nome = (m[2] || '').trim();
+    if (tipo !== 'logo' && !nome) return null;
+    const cheia = Boolean(m[3]);
+    const rotulo = tipo === 'logo' ? `Logo${nome ? ` · ${nome}` : ''}` : `${tipo === 'video' ? 'Vídeo' : 'Imagem'} · ${nome}`;
+    return {
+      original,
+      texto: rotulo,
+      chave: normalizarNome(`[${tipo}] ${nome}${cheia ? ' cheia' : ''}`),
+      palavras: [],
+      destaques: 0,
+      midia: { tipo, nome, cheia }
+    };
+  }
+
+  function tagDaMidia({ tipo, nome, cheia }) {
+    const t = tipo === 'video' ? 'video' : tipo === 'logo' ? 'logo' : 'imagem';
+    return `[${t}${nome ? `: ${nome}` : ''}${cheia ? ', cheia' : ''}]`;
+  }
+
+  /**
+   * Texto colado → linhas. Linha vazia separa estrofe; [Refrão] e afins são rótulos e não aparecem.
+   * Cada linha guarda `fonteIdx` (a linha do texto de onde veio) pra poder ser editada pela tela.
+   */
   function analisarTexto(texto) {
-    return String(texto || '')
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l && !/^\[.*\]$/.test(l))
-      .map(analisarLinha)
-      .filter((l) => l.palavras.length > 0);
+    const out = [];
+    String(texto || '').split(/\r?\n/).forEach((bruta, idx) => {
+      const l = bruta.trim();
+      if (!l) return;
+      const midia = analisarMidia(l);
+      if (midia) { out.push({ ...midia, fonteIdx: idx }); return; }
+      if (/^\[.*\]$/.test(l)) return;
+      const linha = analisarLinha(l);
+      if (linha.palavras.length) out.push({ ...linha, fonteIdx: idx });
+    });
+    return out;
+  }
+
+  /** Só o que é cantado (o que vai pra IA). */
+  const linhasCantadas = (linhas) => linhas.filter((l) => !l.midia);
+
+  // ---------------------------------------------------------------------------
+  // Destaques editados pela tela: reescreve a linha com * e ** no texto
+  // ---------------------------------------------------------------------------
+  const MARCA = { normal: '', italica: '*', gotica: '**' };
+
+  /** Palavras (com trechos) → texto com * e **. Palavras vizinhas no mesmo estilo ficam num só par. */
+  function serializarLinha(palavras) {
+    let out = '';
+    let atual = 'normal';
+    const trocar = (novo) => {
+      if (novo === atual) return;
+      out += MARCA[atual] + MARCA[novo];
+      atual = novo;
+    };
+    palavras.forEach((p, k) => {
+      if (k > 0) {
+        const prox = p.trechos[0] ? p.trechos[0].estilo : 'normal';
+        if (atual !== 'normal' && prox !== atual) { out += MARCA[atual]; atual = 'normal'; }
+        out += ' ';
+      }
+      p.trechos.forEach((t) => { trocar(t.estilo); out += t.texto; });
+    });
+    out += MARCA[atual];
+    return out;
+  }
+
+  /** Muda o estilo de uma palavra inteira da linha e devolve o texto todo da música. */
+  function trocarEstiloDaPalavra(texto, linha, k, estilo) {
+    if (!linha || linha.midia || !linha.palavras[k]) return texto;
+    const palavras = linha.palavras.map((p, i) => (i === k ? { ...p, trechos: [{ texto: p.texto, estilo }] } : p));
+    const brutas = String(texto || '').split(/\r?\n/);
+    if (!(linha.fonteIdx >= 0 && linha.fonteIdx < brutas.length)) return texto;
+    brutas[linha.fonteIdx] = serializarLinha(palavras);
+    return brutas.join('\n');
+  }
+
+  /** Estilo "da palavra" (o do maior trecho), pra mostrar e alternar na tela. */
+  function estiloDaPalavra(p) {
+    let melhor = 'normal';
+    let tam = -1;
+    for (const t of p.trechos) if (t.texto.length > tam) { tam = t.texto.length; melhor = t.estilo; }
+    return melhor;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tipografia no telão (por música)
+  // ---------------------------------------------------------------------------
+  const FONTES = [
+    { id: 'avant', nome: 'Avant Garde', familia: '"Avant Garde", "Avenir Next", sans-serif', peso: 500, estilo: 'normal', escala: 1 },
+    { id: 'avant-demi', nome: 'Avant Garde Demi', familia: '"Avant Garde", "Avenir Next", sans-serif', peso: 600, estilo: 'normal', escala: 1 },
+    { id: 'avant-bold', nome: 'Avant Garde Bold', familia: '"Avant Garde", "Avenir Next", sans-serif', peso: 700, estilo: 'normal', escala: 1 },
+    { id: 'grotesk', nome: 'Overused Grotesk Black', familia: '"Overused Grotesk", "Arial Black", sans-serif', peso: 900, estilo: 'normal', escala: 0.96 },
+    { id: 'newsreader', nome: 'Newsreader Itálico', familia: 'Newsreader, serif', peso: 500, estilo: 'italic', escala: 1.08 },
+    { id: 'rosarivo', nome: 'Rosarivo', familia: 'Rosarivo, serif', peso: 400, estilo: 'normal', escala: 1.04 },
+    { id: 'grenze', nome: 'Grenze Gotisch', familia: '"Grenze Gotisch", serif', peso: 800, estilo: 'normal', escala: 1.1 },
+    { id: 'germania', nome: 'Germania One', familia: '"Germania One", serif', peso: 400, estilo: 'normal', escala: 1.06 },
+    { id: 'pixel', nome: 'Kodus Pixel', familia: '"Kodus Pixel", monospace', peso: 400, estilo: 'normal', escala: 0.92 }
+  ];
+  const CAIXAS = [
+    { id: 'original', nome: 'Como digitei' },
+    { id: 'alta', nome: 'MAIÚSCULAS' },
+    { id: 'baixa', nome: 'minúsculas' },
+    { id: 'frase', nome: '1ª maiúscula' }
+  ];
+  const TIPOGRAFIA_PADRAO = { fonte: 'avant', italica: 'newsreader', gotica: 'grenze', caixa: 'original' };
+  const fontePorId = (id, padrao) => FONTES.find((f) => f.id === id) || FONTES.find((f) => f.id === padrao) || FONTES[0];
+
+  function tipografiaDe(m) {
+    const t = (m && m.tipografia) || {};
+    return {
+      fonte: fontePorId(t.fonte, TIPOGRAFIA_PADRAO.fonte).id,
+      italica: fontePorId(t.italica, TIPOGRAFIA_PADRAO.italica).id,
+      gotica: fontePorId(t.gotica, TIPOGRAFIA_PADRAO.gotica).id,
+      caixa: CAIXAS.some((c) => c.id === t.caixa) ? t.caixa : TIPOGRAFIA_PADRAO.caixa
+    };
+  }
+
+  /** A fonte de um trecho (estilo normal/italica/gotica) no tamanho px, pro canvas. */
+  function fonteCanvas(tipografia, estilo, px) {
+    const tp = tipografia || TIPOGRAFIA_PADRAO;
+    const f = fontePorId(estilo === 'italica' ? tp.italica : estilo === 'gotica' ? tp.gotica : tp.fonte, TIPOGRAFIA_PADRAO.fonte);
+    return `${f.estilo === 'italic' ? 'italic ' : ''}${f.peso} ${(px * f.escala).toFixed(1)}px ${f.familia}`;
+  }
+
+  /** O mesmo, em CSS (pra mostrar na lista). */
+  function fonteCss(id) {
+    const f = fontePorId(id, TIPOGRAFIA_PADRAO.fonte);
+    return `font-family:${f.familia.replace(/"/g, "'")};font-weight:${f.peso};font-style:${f.estilo}`;
+  }
+
+  /** Linha com a caixa aplicada (maiúsculas, minúsculas…). Não muda tempos nem chaves. */
+  const cacheCaixa = new WeakMap();
+  function aplicarCaixa(linha, caixa) {
+    if (!linha || linha.midia || !caixa || caixa === 'original') return linha;
+    let porCaixa = cacheCaixa.get(linha);
+    if (!porCaixa) { porCaixa = {}; cacheCaixa.set(linha, porCaixa); }
+    if (porCaixa[caixa]) return porCaixa[caixa];
+    let primeira = true;
+    const conv = (s) => {
+      if (caixa === 'alta') return s.toLocaleUpperCase('pt-BR');
+      if (caixa === 'baixa') return s.toLocaleLowerCase('pt-BR');
+      if (caixa === 'frase' && primeira && s) {
+        primeira = false;
+        return s.charAt(0).toLocaleUpperCase('pt-BR') + s.slice(1);
+      }
+      return s;
+    };
+    const palavras = linha.palavras.map((p) => {
+      const trechos = p.trechos.map((t) => ({ ...t, texto: conv(t.texto) }));
+      return { ...p, trechos, texto: trechos.map((t) => t.texto).join('') };
+    });
+    const nova = { ...linha, palavras, texto: palavras.map((p) => p.texto).join(' ') };
+    porCaixa[caixa] = nova;
+    return nova;
   }
 
   /**
@@ -151,7 +308,7 @@
     const fim = fimDaLinha(tempos, idx, duracao);
     if (t >= fim) return null;
     const linha = linhas[idx];
-    const tp = temposDasPalavras(linha, tempo, fim);
+    const tp = linha.midia ? [] : temposDasPalavras(linha, tempo, fim);
     return {
       indice: idx,
       linha,
@@ -283,10 +440,31 @@
       fins[c.i] = Math.max(fins[c.i], c.fim ?? c.inicio);
       somaProb[c.i] += c.prob || 0;
     }
+    // Mídia entre as frases: entra quando a linha cantada de antes termina (ou no começo)
+    linhas.forEach((l, i) => {
+      if (!l.midia) return;
+      const tp = tempos[i];
+      tp.palavras = null;
+      let a = i - 1;
+      while (a >= 0 && linhas[a].midia) a--;
+      let ini = a >= 0 && marcado(tempos[a].inicio) ? fins[a] + 0.4 : 0;
+      let b = i + 1;
+      while (b < linhas.length && linhas[b].midia) b++;
+      const prox = b < linhas.length ? tempos[b].inicio : null;
+      if (marcado(prox) && ini > prox - 0.3) ini = Math.max(a >= 0 ? tempos[a].inicio : 0, prox - 0.3);
+      // Várias mídias seguidas dividem o intervalo
+      const antes = i - 1 - a;
+      const total = b - 1 - a;
+      if (total > 1 && marcado(prox)) ini += ((prox - ini) * antes) / total;
+      tp.inicio = Math.max(0, ini);
+      fins[i] = tp.inicio;
+    });
     tempos.forEach((tp, i) => {
+      if (linhas[i].midia) return; // fica até a próxima linha (ou até o fim marcado na mão)
       const n = linhas[i].palavras.length;
       tp.confianca = n ? Math.round((somaProb[i] / n) * 100) / 100 : null;
       const prox = tempos[i + 1];
+      if (prox && linhas[i + 1].midia) return; // a mídia já limpa a tela
       if (prox && marcado(prox.inicio) && prox.inicio - fins[i] > pausa) tp.fim = fins[i] + 0.8;
       else if (!prox) tp.fim = fins[i] + 1.5;
     });
@@ -309,5 +487,8 @@
     analisarLinha, analisarTexto, realinhar,
     temposDasPalavras, linhaNoTempo, fimDaLinha, duracaoDaMusica, formatarTempo, marcado,
     casarAlinhamento, mapearCaracteres,
+    analisarMidia, tagDaMidia, linhasCantadas,
+    serializarLinha, trocarEstiloDaPalavra, estiloDaPalavra,
+    FONTES, CAIXAS, TIPOGRAFIA_PADRAO, tipografiaDe, fonteCanvas, fonteCss, aplicarCaixa,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

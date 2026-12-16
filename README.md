@@ -21,6 +21,25 @@ inclui as 16 cenas WebGL do MI Visual Studio, logos, presets e exportação MP4 
 - **MP4:** exportação usa um pipeline separado da prévia e da janela de projeção.
   Ambos compartilham o hardware do Mac; valide a resolução final antes do show.
 
+### Letra no telão: tipografia, destaques, IA e mídia
+
+Na tela de cada música (aba **Letra**):
+
+- **Tipografia no telão:** fonte da letra, fonte do destaque 1 (`*palavra*`) e do
+  destaque 2 (`**palavra**`), e maiúsculas (como digitei, MAIÚSCULAS, minúsculas,
+  1ª maiúscula). Fica guardada na música e vale para a prévia, o telão e o MP4.
+- **Destaques:** clique numa linha em *No telão* e depois nas palavras dela.
+  Cada clique troca: normal → destaque 1 → destaque 2. O texto ganha os `*` sozinho.
+- **Casar com o áudio (IA):** o Whisper roda no Mac e acha onde cada linha e palavra
+  é cantada. Na primeira vez ele instala (~1,4 GB). Se a música já tem tempos, o botão
+  pede um segundo clique. *Mais opções → Voltar aos tempos de antes* desfaz.
+- **Logo e imagens entre as frases:** clique num logo ou numa imagem/vídeo da biblioteca
+  e ele entra depois da linha selecionada. Ou arraste uma imagem ou vídeo: o arquivo fica em
+  `show/visual/midias/` e pode ser usado nas outras músicas. No texto, isso é uma linha
+  `[logo]`, `[logo: Empilhada]`, `[imagem: foto.jpg]` ou `[video: clipe.mp4]`. Com
+  `, cheia` no fim, ocupa a tela toda. A mídia fica até a próxima linha. Use ← → ou a
+  marcação na mão para acertar o tempo. O vídeo entra sem som e acompanha a música.
+
 ### Trazer o projeto do MI Visual Studio
 
 Em **Visual → Cena → Show integrado**, informe a pasta do projeto antigo
