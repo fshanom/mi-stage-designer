@@ -1,5 +1,5 @@
 // Aba Ajustes: interface DMX, Reaper, comportamento do show e o mapa do controlador MIDI.
-import { estado, salvar, api, esc, novoId, cenaPorId, toast, ouvir, carregar } from './base.js';
+import { estado, salvar, api, esc, novoId, cenaPorId, toast, ouvir, carregar, temMudancaPendente } from './base.js';
 import qrcode from './vendor/qrcode.mjs';
 import { icone } from './icones.js';
 import { CORES_LUZ, CORES_PALCO } from './comum.js';
@@ -59,6 +59,118 @@ function htmlRede() {
     <p class="dica">Se o Mac perguntar se o MI Stage Designer pode aceitar conexões da rede, clica em <em>Permitir</em>.</p>`;
 }
 
+// ---------- Usuário e senha da interface web do Reaper ----------
+let temAcesso = null; // null: não é este Mac
+async function buscarAcesso() {
+  try { temAcesso = (await api('GET', '/api/reaper/acesso')).tem; } catch { temAcesso = null; }
+}
+function htmlAcesso() {
+  if (temAcesso === null) return '';
+  if (temAcesso) return `<div class="row"><span class="dica cresce">Usuário e senha guardados neste Mac.</span><button class="btn fantasma sm" data-a="acesso-esquecer">Trocar ou tirar</button></div>`;
+  return `
+    <form class="row" id="aj-acesso" autocomplete="off">
+      <input class="campo sm" name="usuario" placeholder="Usuário" aria-label="Usuário da interface web do Reaper" autocomplete="off" spellcheck="false" />
+      <input class="campo sm" name="senha" type="password" placeholder="Senha" aria-label="Senha da interface web do Reaper" autocomplete="off" />
+      <button class="btn secundario sm">Entrar</button>
+    </form>
+    <p class="dica">Só se você pôs usuário e senha na interface web do Reaper. Ficam neste Mac e não vão no show exportado.</p>`;
+}
+async function trocarAcesso(corpo) {
+  try {
+    const r = await api('POST', '/api/reaper/acesso', corpo);
+    temAcesso = r.tem;
+    toast(corpo.esquecer ? 'Usuário e senha tirados daqui' : r.respondeu ? 'O Reaper aceitou' : 'Guardado, mas o Reaper não está respondendo');
+    render();
+  } catch (err) { toast(err.message, true); }
+}
+painel.addEventListener('submit', e => {
+  if (e.target.id !== 'aj-acesso') return;
+  e.preventDefault();
+  trocarAcesso({ usuario: e.target.usuario.value, senha: e.target.senha.value });
+});
+
+// ---------- Levar o show pra outro computador ----------
+let levando = '';        // o que está em andamento, em texto
+let relatorio = null;    // { backup?, reaper } da última importação ou conferência
+try {
+  relatorio = JSON.parse(sessionStorage.getItem('mi-importou'));
+  sessionStorage.removeItem('mi-importou');
+} catch {}
+
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+function htmlRelatorio() {
+  if (!relatorio) return '';
+  const r = relatorio.reaper;
+  const guardado = relatorio.backup
+    ? `<div class="aviso"><strong>Show importado</strong>O que estava aqui ficou guardado em <code>${esc(relatorio.backup.split('/').slice(-2).join('/'))}</code>, na pasta do show. Pra voltar, é só importar esse arquivo.</div>` : '';
+  if (!r) return guardado;
+  if (!r.conectado) return `${guardado}<div class="aviso"><strong>Falta conferir com o Reaper</strong>Abre o projeto no Reaper e clica em <em>Conferir com o Reaper</em>.</div>`;
+  const soRegioes = r.comPartes ? '' : '<br>Só deu pra conferir as músicas. Pra conferir as partes, abre o MI Playback Manager.';
+  if (!r.faltas.length) {
+    const texto = r.programadas ? `${plural(r.programadas, 'música programada achou', 'músicas programadas acharam')} a região no projeto.` : 'Nenhuma música programada ainda.';
+    return `${guardado}<div class="aviso"><strong>Tudo encaixou</strong>${texto}${soRegioes}</div>`;
+  }
+  return `${guardado}<div class="aviso erro"><strong>${plural(r.faltas.length, 'música não encaixou', 'músicas não encaixaram')}</strong>
+    ${r.faltas.map(f => `<b>${esc(f.musica)}</b>: ${f.partes ? `não achei ${f.partes.length === 1 ? 'a parte' : 'as partes'} ${esc(f.partes.join(', '))}. A luz ficou na posição original.` : `não tem região com o nome “${esc(f.regiao)}” no projeto.`}`).join('<br>')}
+    <br>Acerta os nomes no Reaper e confere de novo.${soRegioes}</div>`;
+}
+
+function htmlLevar() {
+  if (!rede) return '<p class="dica">Exportar e importar é só no Mac (no app).</p>';
+  const t = levando ? ' disabled' : '';
+  return `
+    <p class="dica">Um arquivo só, com patch, cenas, luz e telão das músicas, letras, áudios e imagens. O projeto do Reaper vai à parte.</p>
+    <div class="row quebra">
+      <button class="btn secundario sm" data-a="show-exportar"${t}>Exportar show</button>
+      <button class="btn secundario sm" data-a="show-importar"${t}>Importar show</button>
+      <button class="btn fantasma sm" data-a="show-conferir"${t} title="Vê se as músicas e partes programadas existem no projeto aberto">Conferir com o Reaper</button>
+    </div>
+    <input type="file" id="aj-show-arquivo" hidden />
+    ${levando ? `<p class="dica">${esc(levando)}</p>` : htmlRelatorio()}
+    <p class="dica">Importar troca o show deste computador, com backup antes. A interface DMX, a ligação com o Reaper e o código do painel continuam os daqui.</p>`;
+}
+
+function pintarLevar(texto = levando) {
+  levando = texto;
+  const el = document.getElementById('aj-levar');
+  if (el) el.innerHTML = htmlLevar();
+}
+
+async function tudoGravado() {
+  for (let i = 0; i < 100 && temMudancaPendente(); i++) await new Promise(r => setTimeout(r, 50));
+}
+
+async function importarShow(arquivo) {
+  try {
+    pintarLevar('Lendo o arquivo…');
+    await tudoGravado();
+    const r = await fetch('/api/show/importar', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: arquivo });
+    const lido = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(lido.error || `Erro ${r.status}`);
+    const s = lido.resumo;
+    const quando = s.criadoEm ? `, exportado em ${new Date(s.criadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : '';
+    const linhas = [
+      `Importar ${s.nome ? `“${s.nome}”` : 'este show'}${quando}?`,
+      [plural(s.musicas, 'música', 'músicas') + ` (${plural(s.programadas, 'programada', 'programadas')})`, plural(s.cenas, 'cena', 'cenas'), plural(s.refletores, 'refletor', 'refletores'),
+        plural(s.presets, 'visual', 'visuais'), plural(s.letras, 'letra', 'letras'), plural(s.midias, 'imagem ou vídeo', 'imagens ou vídeos')].join(', ') + '.',
+      'Isso troca o show deste computador. O de agora fica guardado num backup.',
+      ...(s.patchMuda ? ['O patch também muda: confere os endereços DMX dos refletores.'] : [])
+    ];
+    if (!confirm(linhas.join('\n\n'))) {
+      await api('POST', '/api/show/descartar', {});
+      return pintarLevar('');
+    }
+    pintarLevar('Guardando o backup e trocando o show…');
+    const fim = await api('POST', '/api/show/aplicar', { id: lido.id });
+    sessionStorage.setItem('mi-importou', JSON.stringify(fim));
+    location.reload(); // começa limpo: nada do show antigo fica na tela
+  } catch (err) {
+    pintarLevar('');
+    toast(err.message, true);
+  }
+}
+
 async function buscarPortas() {
   try { portas = (await api('GET', '/api/portas')).portas; } catch { portas = []; }
 }
@@ -84,6 +196,7 @@ export function render() {
   const a = estado.dados.ajustes;
   const v = estado.vivo;
   painel.innerHTML = `
+    <div class="colunas"><div>
     <section class="card">
       <div class="sec-head">
         <span class="rotulo">Painel ao vivo · iPad</span>
@@ -129,18 +242,28 @@ export function render() {
       <label class="check"><input type="checkbox" id="aj-reaper-midi"${a.reaper.midi ? ' checked' : ''} />
         <span>Usar a MI Show (MIDI)<br><span class="dica">O MI Playback Manager conta a música, a pausa e o setlist, e o Reaper manda o clock. Precisa da porta <em>MI Show</em> no Driver IAC.</span></span>
       </label>
-      <p class="dica">Reserva, pra quando o MI Playback não está aberto: no Reaper, <em>Preferences → Control/OSC/web → Add → Web browser interface</em>, porta 8080, sem senha. Cada música do show é uma região com o nome dela.</p>
+      ${htmlAcesso()}
+      <p class="dica">A interface web faz os botões da tela de show funcionarem, e é a reserva quando o MI Playback não está aberto: no Reaper, <em>Preferences → Control/OSC/web → Add → Web browser interface</em>, porta 8080. Vale pôr usuário e senha: sem eles, quem estiver no mesmo Wi-Fi mexe no Reaper. Cada música do show é uma região com o nome dela.</p>
+    </section>
+
+    </div><div>
+    <section class="card">
+      <div class="sec-head"><span class="rotulo">Levar o show</span></div>
+      <div class="stack" id="aj-levar">${htmlLevar()}</div>
     </section>
 
     <section class="card">
       <div class="sec-head"><span class="rotulo">No show</span></div>
-      <label class="campo-rotulado"><span class="rotulo">Entre as músicas (automático)</span>
+      <label class="campo-rotulado"><span class="rotulo">Quando o show para (automático)</span>
         <select class="campo sm" id="aj-espera">
-          <option value="">Mantém a última cena</option>
+          <option value="">Apaga a luz</option>
           ${estado.dados.cenas.map(c => `<option value="${esc(c.id)}"${a.cenaEspera === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
         </select>
       </label>
-      <p class="dica">Vale quando o Reaper para ou sai de uma região, e antes da primeira cue de cada música.</p>
+      <label class="check"><input type="checkbox" id="aj-pausa"${a.pausaMantem ? ' checked' : ''} />
+        <span>Na pausa, manter a luz e o telão<br><span class="dica">Desligado, pausar faz o mesmo que parar. No play, a luz e o telão voltam sozinhos.</span></span>
+      </label>
+      <p class="dica">A cena vale também entre as músicas. O telão apaga junto quando o show para, e volta se você escolher um visual. Se a conexão com o Reaper cair, tudo fica como estava.</p>
       <div class="campo-rotulado"><span class="rotulo">Cor do flash e do strobo</span>
         <div class="swatches-escolha">
           ${[...CORES_LUZ.filter(c => c.hex !== '#000000'), ...CORES_PALCO, ...(estado.dados.cores || [])].map(c => `<button class="swatch${a.corFlash === c.hex ? ' active' : ''}" style="background:${c.hex}" title="${esc(c.nome)}" data-a="flash-cor" data-hex="${c.hex}"></button>`).join('')}
@@ -168,7 +291,8 @@ export function render() {
         ${icone('piano', 13)} ${aprendendo ? 'Aperta o botão no controlador… (clica pra cancelar)' : 'Aprender'}
       </button>
       <p class="dica">Escolhe a ação, clica em <em>Aprender</em> e aperta o pad, a tecla ou o pedal (ou mexe no fader, pro master). O MIDI funciona com essa página aberta no Chrome.</p>
-    </section>`;
+    </section>
+    </div></div>`;
   atualizarMidi();
   if (v) aoVivo(v);
 }
@@ -186,6 +310,10 @@ ouvir('midi', atualizarMidi);
 painel.addEventListener('change', e => {
   const a = estado.dados.ajustes;
   const el = e.target;
+  if (el.id === 'aj-show-arquivo') {
+    if (el.files[0]) importarShow(el.files[0]);
+    return;
+  }
   if (el.id === 'aj-porta') a.dmx.porta = el.value;
   else if (el.id === 'aj-quebra') a.dmx.quebraBaud = el.checked;
   else if (el.id === 'aj-reaper-ativo') a.reaper.ativo = el.checked;
@@ -195,6 +323,7 @@ painel.addEventListener('change', e => {
     if (!(n >= 1 && n <= 65535)) { el.value = a.reaper.porta; return; }
     a.reaper.porta = n;
   } else if (el.id === 'aj-espera') a.cenaEspera = el.value || null;
+  else if (el.id === 'aj-pausa') a.pausaMantem = el.checked;
   else if (el.id === 'aj-rede-ativo') {
     a.rede = { ...(a.rede || {}), ativo: el.checked };
     api('PUT', '/api/ajustes', a).then(buscarRede).then(render).catch(err => toast(err.message, true));
@@ -213,6 +342,26 @@ painel.addEventListener('click', async e => {
       await buscarPortas();
       render();
       toast(portas.length ? `${portas.length} porta${portas.length === 1 ? '' : 's'}` : 'Nenhuma porta serial');
+      return;
+    case 'acesso-esquecer':
+      trocarAcesso({ esquecer: true });
+      return;
+    case 'show-exportar': {
+      await tudoGravado();
+      const link = document.createElement('a');
+      link.href = '/api/show/exportar';
+      link.download = '';
+      link.click();
+      toast('Exportando o show…');
+      return;
+    }
+    case 'show-importar':
+      document.getElementById('aj-show-arquivo').click();
+      return;
+    case 'show-conferir':
+      pintarLevar('Lendo o Reaper…');
+      try { relatorio = { reaper: await api('POST', '/api/show/conferir', {}) }; } catch (err) { toast(err.message, true); }
+      pintarLevar('');
       return;
     case 'abrir-painel':
       window.open('/painel', 'mi-painel');
@@ -280,4 +429,4 @@ export function aoVivo(v) {
   document.getElementById('aj-reaper-ponto').className = `ponto ${v.reaper.tocando ? 'on' : v.reaper.conectado ? 'meio' : ''}`;
 }
 
-Promise.all([buscarPortas(), buscarRede()]).then(() => { if (estado.dados) render(); });
+Promise.all([buscarPortas(), buscarRede(), buscarAcesso()]).then(() => { if (estado.dados) render(); });

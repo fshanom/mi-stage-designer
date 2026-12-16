@@ -7,10 +7,14 @@ native/dmxout
 native/midiin
 # gravação pela metade e cópias de arquivo estragado
 data/*.tmp
+# importação em andamento e backups feitos antes de importar
+data/.importando/
+data/backups/
 data/*.estragado-*
 # app gerado (npm run build:app) e dependências do Electron
 dist/
 # ajustes desta máquina (porta DMX, Reaper, MIDI) e o código de acesso do painel no iPad
 data/ajustes.json
+data/acesso-reaper.json
 data/visual/
 native/mp4writer

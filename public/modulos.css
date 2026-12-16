@@ -1,7 +1,29 @@
-#modulos { height: 44px; position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; gap: 8px; padding: 5px 14px; background: #111314; border-bottom: 1px solid #6f6c6440; }
-body { padding-top: 44px; }
-#app-shell { height: calc(100vh - 44px); }
-#modulo-visual { position: fixed; inset: 44px 0 0; width: 100%; height: calc(100vh - 44px); border: 0; z-index: 50; background: #111314; }
+/* ---------- Barra única: menus do app à esquerda, o que serve em qualquer tela à direita ---------- */
+#barra { height: 52px; position: fixed; inset: 0 0 auto; z-index: 100; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 10px; background: var(--funeral); border-bottom: 1px solid var(--borda-media); }
+.barra-selo { width: 44px; height: 44px; flex-shrink: 0; }
+#menu { display: flex; align-items: center; gap: 2px; }
+#menu button { display: flex; align-items: center; gap: 7px; border: 0; background: transparent; border-radius: 999px; padding: 9px 13px; font-size: 13px; font-weight: 600; color: var(--cinza-claro); white-space: nowrap; transition: color .15s, background .15s; }
+#menu button:hover { color: var(--diagnostico); }
+#menu button.active { background: var(--diagnostico); color: var(--funeral); }
+.barra-direita { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.barra-direita .status-linha { margin-right: 6px; }
+body { padding-top: 52px; }
+#app-shell { height: calc(100vh - 52px); }
+#modulo-visual { position: fixed; inset: 52px 0 0; width: 100%; height: calc(100vh - 52px); border: 0; z-index: 50; background: var(--funeral); }
 #modulo-visual[hidden] { display: none; }
-#modulos .ativo { background: #e8e3d1; color: #111314; }
-#abrir-telao { margin-left: auto; }
+@media (max-width: 1280px) { #menu button { padding: 9px 11px; } #menu .ic { display: none; } }
+
+/* ---------- Músicas, Patch e Ajustes: a tela inteira, sem a luz do lado ---------- */
+body.tela-cheia { --sidebar: 0px; }
+body.tela-cheia #topbar, body.tela-cheia #principal { display: none; }
+body.tela-cheia #sidebar { grid-column: 1 / -1; border-right: 0; }
+body.tela-cheia .tab-content { padding: 28px 28px 48px; }
+body.tela-cheia .tab-content > * { width: 100%; max-width: 1180px; margin-inline: auto; }
+body.tela-cheia .cabecalho { padding: 0 0 10px; }
+.colunas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.colunas > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.colunas.lista-maior { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+body.tela-cheia .dica, body.tela-cheia .aviso { font-size: 12.5px; }
+body.tela-cheia .item-nome { font-size: 14px; }
+body.tela-cheia .item-nome small { font-size: 12px; }
+@media (max-width: 1180px) { .barra-direita .status span { display: none; } }

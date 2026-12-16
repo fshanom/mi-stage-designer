@@ -5,42 +5,7 @@
 
   const TAU = Math.PI * 2;
 
-  const SCENES = [
-    { id: 0,  slug: 'halftone-led',       name: 'Halftone LED',      desc: 'Matriz quadrada LED' },
-    { id: 1,  slug: 'bayer-dither',       name: 'Bayer Dither',      desc: 'Pontilhado 8×8 vinil' },
-    { id: 2,  slug: 'tunel-infinito',     name: 'Túnel Oval',        desc: 'Anéis ovais contínuos' },
-    { id: 3,  slug: 'mural-cinetico',     name: 'Mural Cinético',    desc: 'Parede infinita de logos' },
-    { id: 4,  slug: 'topografia',         name: 'Topografia',        desc: 'Curvas densas de palco' },
-    { id: 5,  slug: 'scanwave',           name: 'Ondas de Pulso',    desc: 'Camadas osciloscópio' },
-    { id: 6,  slug: 'grade-3d',           name: 'Grade 3D',          desc: 'Horizonte infinito' },
-    { id: 7,  slug: 'vortice',            name: 'Vórtice Radial',    desc: 'Feixes halftone girando' },
-    { id: 8,  slug: 'chuva-led',          name: 'Chuva LED',         desc: 'Cascatas digitais em loop' },
-    { id: 9,  slug: 'colunas-brutalistas',name: 'Colunas Vidro',     desc: 'Pilares canelados dither' },
-    { id: 10, slug: 'onda-liquida',       name: 'Onda Líquida',      desc: 'Tinta fluida serigrafia' },
-    { id: 11, slug: 'interferencia-moire',name: 'Moiré Óptico',      desc: 'Anéis de interferência' },
-    { id: 12, slug: 'camara-cubica',      name: 'Câmara Cúbica',     desc: 'Corredor quadrado 3D' },
-    { id: 13, slug: 'espectro-solido',    name: 'Espectro LED',      desc: 'Barras harmônicas palco' },
-    { id: 14, slug: 'campo-estelar',      name: 'Campo Estelar',     desc: 'Partículas em dobra' },
-    { id: 15, slug: 'xadrez-cinetico',    name: 'Xadrez Op-Art',     desc: 'Grade distorcida fluida' }
-  ];
-
-  // Paletas do manual (guia de identidade, seção 3). Os nomes das cores são músicas da banda.
-  // bg = fundo · primary = gráfico · secondary = meio-tom · accent = vinheta · logo = logo e texto
-  const PALETTE_GROUPS = [
-    { id: 'tradicional', name: 'Tradicional · padrão' },
-    { id: 'azuis', name: 'Azuis · uso pontual' },
-    { id: 'oqpf', name: 'Era “O Que Posso Fazer?”' }
-  ];
-  const PALETTES = [
-    { id: 'funeral', group: 'tradicional', name: 'Funeral da saudade', desc: 'Preto + creme', bg: '#111314', primary: '#e8e3d1', secondary: '#6f6c64', accent: '#050606', logo: '#e8e3d1' },
-    { id: 'funeral-cinzas', group: 'tradicional', name: 'Funeral · cinzas', desc: 'Gráfico discreto, logo em creme', bg: '#111314', primary: '#a9a69d', secondary: '#6f6c64', accent: '#050606', logo: '#e8e3d1' },
-    { id: 'diagnostico', group: 'tradicional', name: 'Diagnóstico', desc: 'Creme + preto (invertido)', bg: '#e8e3d1', primary: '#111314', secondary: '#a9a69d', accent: '#6f6c64', logo: '#111314' },
-    { id: 'diagnostico-omissao', group: 'azuis', name: 'Diagnóstico + Omissão', desc: 'Creme com navy e ardósia', bg: '#e8e3d1', primary: '#1f3358', secondary: '#5d7093', accent: '#111314', logo: '#1f3358' },
-    { id: 'omissao', group: 'azuis', name: 'Omissão', desc: 'Navy + creme', bg: '#1f3358', primary: '#e8e3d1', secondary: '#5d7093', accent: '#111314', logo: '#e8e3d1' },
-    { id: 'oqpf-ouro', group: 'oqpf', name: 'Ouro na mata', desc: 'Escuro esverdeado + ouro', bg: '#181f1f', primary: '#e0ad47', secondary: '#475f44', accent: '#0b0f0f', logo: '#e0ad47' },
-    { id: 'oqpf-verde', group: 'oqpf', name: 'Verde profundo', desc: 'Verde + ocre', bg: '#18433c', primary: '#ae8039', secondary: '#475f44', accent: '#181f1f', logo: '#e0ad47' },
-    { id: 'oqpf-terracota', group: 'oqpf', name: 'Terracota', desc: 'Escuro + terracota + ouro', bg: '#181f1f', primary: '#d27c41', secondary: '#ae8039', accent: '#0b0f0f', logo: '#e0ad47' }
-  ];
+  const { SCENES, PALETTE_GROUPS, PALETTES } = window.MI_CATALOGO;
 
   // Títulos com letras misturadas (guia, seção 4): 3 a 6 trocas, nunca a mesma fonte em letras vizinhas.
   const TITULOS = {
@@ -760,7 +725,31 @@
     pipe.ctx.restore();
   }
 
-  function renderFrameToPipeline(pipe, w, h, phase, cfg, liveExtras = null, letra = null) {
+  /** Imagem ou vídeo da parte, no lugar da cena; com letra por cima, escurece um pouco pra ela ler. */
+  function desenharFundo(ctx, w, h, cfg, { el, cheia, escuro }, mixLetra) {
+    const nw = el.videoWidth || el.naturalWidth || el.width;
+    const nh = el.videoHeight || el.naturalHeight || el.height;
+    if (!nw || !nh) return;
+    const s = cheia ? Math.max(w / nw, h / nh) : Math.min(w * 0.8 / nw, h * 0.8 / nh);
+    ctx.drawImage(el, (w - nw * s) / 2, (h - nh * s) / 2, nw * s, nh * s);
+    if (escuro * mixLetra > 0.002) {
+      ctx.save();
+      ctx.globalAlpha = escuro * mixLetra;
+      ctx.fillStyle = cfg.colors.bg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+  }
+
+  /** Miniatura de um visual (pra linha do tempo escolher olhando). */
+  let pipeMini = null;
+  function miniatura(cfg) {
+    pipeMini ||= createRenderPipeline(document.createElement('canvas'));
+    renderFrameToPipeline(pipeMini, 192, 108, 0.3, cfg);
+    return pipeMini.canvas.toDataURL('image/jpeg', 0.8);
+  }
+
+  function renderFrameToPipeline(pipe, w, h, phase, cfg, liveExtras = null, letra = null, fundo = null) {
     if (pipe.canvas.width !== w || pipe.canvas.height !== h) {
       pipe.canvas.width = w;
       pipe.canvas.height = h;
@@ -844,6 +833,7 @@
       drawMuralWall(pipe.ctx, w, h, phase, cfg);
     }
 
+    if (fundo) desenharFundo(pipe.ctx, w, h, cfg, fundo, mixLetra);
     renderHeroComAlpha(pipe, w, h, phase, cfg, bass, 1 - mixLetra);
     if (mixLetra > 0.001) {
       const semSelo = quadroMidia && quadroMidia.escondeSelo ? quadroMidia.alpha : 0;
@@ -854,7 +844,7 @@
 
     if (blackout > 0.002) {
       pipe.ctx.save();
-      pipe.ctx.fillStyle = '#0a0b0c';
+      pipe.ctx.fillStyle = '#000000';
       pipe.ctx.globalAlpha = Math.min(1, blackout);
       pipe.ctx.fillRect(0, 0, w, h);
       pipe.ctx.restore();
@@ -873,9 +863,9 @@
       return;
     }
 
-    const pad = 40;
-    const availW = Math.max(240, vp.clientWidth - pad);
-    const availH = Math.max(160, vp.clientHeight - pad);
+    const pad = document.body.classList.contains('previa') ? 0 : 40;
+    const availW = Math.max(pad ? 240 : 1, vp.clientWidth - pad);
+    const availH = Math.max(pad ? 160 : 1, vp.clientHeight - pad);
 
     const [aw, ah] = state.aspect.split(':').map(Number);
     const targetRatio = (aw && ah) ? aw / ah : 16 / 9;
@@ -957,7 +947,8 @@
 
     // Exportação tem pipeline próprio; a prévia e o telão continuam rodando.
 
-    state.blackoutAmount += ((state.blackout ? 1 : 0) - state.blackoutAmount) * Math.min(1, dt * 8);
+    const telao = window.MI_STAGE?.telao?.() || null; // a troca desta parte da música
+    state.blackoutAmount += ((state.blackout || telao?.preto ? 1 : 0) - state.blackoutAmount) * Math.min(1, dt * 8);
     state.strobeAmount += ((state.strobeHeld ? 1 : 0) - state.strobeAmount) * Math.min(1, dt * 18);
 
     if (state.playing) {
@@ -975,12 +966,13 @@
     try { letra = window.MI_LETRAS_UI ? window.MI_LETRAS_UI.quadro(now, dt) : null; } catch (err) { console.error(err); }
     window.MI_STAGE?.quadro(now);
 
+    const elFundo = telao?.midia && window.MI_MIDIAS ? window.MI_MIDIAS.paraTela(telao.midia, telao.t, telao.tocando) : null;
     renderFrameToPipeline(livePipe, w, h, state.phase, state, {
       audio: state.audioEnergy,
       bass: state.bassEnergy,
       strobe: state.strobeAmount,
       blackout: state.blackoutAmount
-    }, letra);
+    }, letra, elFundo ? { el: elFundo, cheia: telao.midia.cheia, escuro: telao.midia.escuro } : null);
     if (window.MI_MIDIAS) window.MI_MIDIAS.fimDoQuadro();
 
     if (loopFillEl) loopFillEl.style.width = `${(state.phase * 100).toFixed(1)}%`;
@@ -1805,7 +1797,7 @@
   // Expose tiny debug hook
   window.MI_VISUAL_STUDIO = {
     state, logoLibrary, runExportList, snapshotConfig, showToast, syncUI,
-    renderQueue, renderQueueUI, SCENES, PALETTES, applyConfig, ingestLogo
+    renderQueue, renderQueueUI, SCENES, PALETTES, applyConfig, ingestLogo, miniatura
   };
 
   boot();

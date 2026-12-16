@@ -5,11 +5,13 @@ import {
   PERFIS_PADRAO, TIPOS_CANAL, normalizarPerfil, contarCanais, prepararFixtures,
   problemasDoPatch, proximoEndereco, gruposDo
 } from './comum.js';
+import { MAX_TORRES, foraDasTorres, limparPalco, porNaTorre, torresDePares } from './torres.js';
 
 const painel = document.getElementById('painel-patch');
 let abertoFx = null;      // refletor aberto pra editar
 let abertoPerfil = null;  // perfil (criado no app) aberto pra editar
 let monitorAberto = false;
+let naMao = null;         // montagem do palco: o refletor escolhido, esperando o lugar novo
 const TIPOS_SEG = ['r', 'g', 'b', 'w', 'a', 'uv'];
 const SIGLA = { dimmer: 'D', r: 'R', g: 'G', b: 'B', w: 'W', a: 'A', uv: 'UV', strobo: 'S', fixo: '·' };
 
@@ -89,6 +91,44 @@ function htmlRefletores(prontos) {
   }).join('');
 }
 
+// ---------- Montagem do palco ----------
+const idsDoPatch = () => estado.dados.patch.fixtures.map(f => f.id);
+function palcoAtual() {
+  const { patch } = estado.dados;
+  patch.palco = limparPalco(patch.palco, idsDoPatch());
+  return patch.palco;
+}
+function htmlMontagem() {
+  const { fixtures } = estado.dados.patch;
+  if (!fixtures.length) return '<div class="vazio">Adiciona os refletores primeiro.</div>';
+  const palco = palcoAtual();
+  const nome = id => esc(fixtures.find(f => f.id === id)?.nome || '');
+  if (!palco.torres.length) {
+    return `<p class="dica">Diz onde cada refletor fica e o preview da luz mostra o palco como ele é. Sem isso, eles aparecem em fila.</p>
+      <button class="btn primario sm" data-a="torres-pares" style="align-self:flex-start">${icone('layers', 13)} Montar em torres de 2</button>`;
+  }
+  const lugar = (id, t, l) => `<button class="mp-lugar${id && id === naMao ? ' sel' : ''}${id ? '' : ' vago'}" data-a="torre-lugar" data-t="${t}" data-l="${l}"${id ? ` aria-pressed="${id === naMao}"` : ''}>${id ? nome(id) : naMao ? 'Pôr aqui' : 'Vago'}</button>`;
+  const fora = foraDasTorres(palco, idsDoPatch());
+  return `
+    <div class="row quebra">
+      <div class="alternador">${[['1', 'Em pé'], ['', 'Deitados']].map(([v, n]) => `<button data-a="torre-pe" data-v="${v}" class="${palco.emPe === Boolean(v) ? 'active' : ''}">${n}</button>`).join('')}</div>
+      <span class="cresce"></span>
+      <button class="btn secundario sm" data-a="torre-nova" ${palco.torres.length >= MAX_TORRES ? 'disabled' : ''}>${icone('plus', 13)} Torre</button>
+    </div>
+    <div class="montagem${palco.emPe ? ' em-pe' : ''}">
+      ${palco.torres.map((t, i) => `
+        <div class="mp-torre">
+          ${lugar(t[0], i, 0)}${lugar(t[1], i, 1)}
+          <button class="btn fantasma icone-so" data-a="torre-tirar" data-t="${i}" title="Tirar essa torre (os refletores continuam no patch)" aria-label="Tirar essa torre">${icone('x', 12)}</button>
+        </div>`).join('')}
+    </div>
+    <div class="mp-plateia rotulo">Plateia</div>
+    ${fora.length || naMao ? `<div class="row quebra"><span class="dica">Fora das torres</span>
+      ${fora.map(id => `<button class="chip-btn${id === naMao ? ' active' : ''}" data-a="torre-pegar" data-id="${esc(id)}">${nome(id)}</button>`).join('')}
+      ${naMao && !fora.includes(naMao) ? `<button class="btn fantasma sm" data-a="torre-soltar">Tirar ${nome(naMao)} da torre</button>` : ''}</div>` : ''}
+    <p class="dica">${naMao ? `<strong>${nome(naMao)}</strong> pisca por 3 segundos no palco. Agora clica no lugar novo.` : 'Como a plateia vê. Clica num refletor (ele pisca por 3 segundos no palco, pra você conferir) e depois no lugar novo. Muda só o desenho.'}</p>`;
+}
+
 // ---------- Perfis ----------
 function htmlEditorPerfil(p) {
   const n = normalizarPerfil(p);
@@ -158,6 +198,7 @@ export function render() {
   painel.innerHTML = `
     ${problemas.length ? `<div class="aviso erro"><strong>Endereços batendo</strong>${problemas.map(p => esc(p.texto)).join('<br>')}</div>` : ''}
 
+    <div class="colunas"><div>
     <section class="card">
       <div class="sec-head"><span class="rotulo">Refletores (${patch.fixtures.length})</span><span class="dica">${ultimoUsado ? `canais 1–${ultimoUsado} de 512` : ''}</span></div>
       <div class="stack">${htmlRefletores(prontos)}</div>
@@ -174,6 +215,12 @@ export function render() {
       <label class="campo-rotulado"><span class="rotulo">Nome</span><input class="campo sm" id="add-nome" placeholder="PAR Frente" maxlength="50" /></label>
       <button class="btn primario sm" data-a="adicionar" style="align-self:flex-start">${icone('plus', 13)} Adicionar</button>
       <p class="dica">Os endereços vão em sequência. Confere no refletor (o display atrás dele, tipo <code>A001</code>) se bate com o que está aqui.</p>
+    </section>
+
+    </div><div>
+    <section class="card">
+      <div class="sec-head"><span class="rotulo">Montagem do palco</span></div>
+      ${htmlMontagem()}
     </section>
 
     <section class="card">
@@ -205,7 +252,8 @@ export function render() {
       <summary>${icone('chevron-down', 13)} Canais DMX ao vivo</summary>
       <div class="monitor-dmx" id="monitor-dmx">${'<i></i>'.repeat(Math.max(64, Math.ceil(ultimoUsado / 16) * 16))}</div>
       <p class="dica" style="margin-top:8px">Cada quadradinho é um canal (16 por linha), mais claro = valor mais alto. Passa o mouse pra ver o número.</p>
-    </details>`;
+    </details>
+    </div></div>`;
 }
 
 // ---------- Eventos ----------
@@ -274,7 +322,23 @@ painel.addEventListener('click', e => {
   if (b.disabled) return;
   const perfil = patch.perfis.find(x => x.id === abertoPerfil);
 
+  const t = Number(b.dataset.t);
+  const l = Number(b.dataset.l);
+  const pegar = id => { naMao = naMao === id ? null : id; if (naMao) acao('identificar', { id }); render(); };
   switch (b.dataset.a) {
+    case 'torres-pares': palcoAtual().torres = torresDePares(idsDoPatch()); break;
+    case 'torre-pe': palcoAtual().emPe = Boolean(b.dataset.v); break;
+    case 'torre-nova': palcoAtual().torres.push([null, null]); break;
+    case 'torre-tirar': palcoAtual().torres.splice(t, 1); naMao = null; break;
+    case 'torre-pegar': pegar(b.dataset.id); return;
+    case 'torre-soltar': { const torre = palcoAtual().torres.find(x => x.includes(naMao)); if (torre) torre[torre.indexOf(naMao)] = null; naMao = null; break; }
+    case 'torre-lugar': {
+      const id = palcoAtual().torres[t][l];
+      if (!naMao || naMao === id) { if (id) pegar(id); else toast('Escolhe primeiro o refletor'); return; }
+      porNaTorre(patch.palco, naMao, t, l);
+      naMao = null;
+      break;
+    }
     case 'identificar':
       acao('identificar', { id: b.dataset.id });
       return;

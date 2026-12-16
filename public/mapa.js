@@ -147,6 +147,33 @@ export function mapaDa(musica, dur = null) {
   return mapa;
 }
 
+const tamBarra = (mapa, i) => {
+  const b = mapa.barras[Math.min(i, mapa.barras.length - 1)];
+  return i < mapa.barras.length - 1 ? b.fim - b.qn : b.num * 4 / b.den; // o último pode estar cortado pelo fim da região
+};
+
+/** Onde acaba algo que começa em qn e dura n 'compassos' (cada um com o seu tamanho) ou 'batidas'. */
+export function fimDoTamanho(mapa, qn, n, unidade) {
+  const b = mapa.barraEm(qn);
+  let resta = Math.max(0, Math.min(4000, n));
+  if (unidade === 'batidas') return arred(qn + resta * 4 / b.den);
+  let fim = qn;
+  for (let i = b.n - 1; resta > 1e-6; i++, resta--) fim += Math.min(1, resta) * tamBarra(mapa, i);
+  return arred(fim);
+}
+
+/** O contrário: quantos compassos ou batidas cabem em `dur` semínimas a partir de qn. */
+export function tamanhoDe(mapa, qn, dur, unidade) {
+  const b = mapa.barraEm(qn);
+  if (unidade === 'batidas') return dur * b.den / 4;
+  let n = 0;
+  for (let i = b.n - 1; ; i++, n++) {
+    const tam = tamBarra(mapa, i);
+    if (dur < tam - 1e-3) return n + Math.max(0, dur) / tam;
+    dur -= tam;
+  }
+}
+
 /** O que mudou nas partes entre dois mapas, pra contar na tela depois de ler do Reaper. */
 export function textoMudancas(antes, depois) {
   if (!depois) return null;
@@ -165,6 +192,9 @@ export function textoMudancas(antes, depois) {
   return d.length ? `Já estava em dia: ${n(d.length, 'parte', 'partes')}` : 'Nenhum marker dentro da região dessa música';
 }
 
+/** Segundos de tolerância: os tempos são guardados em milésimos, e o cursor parado no marker tem que pegar a parte dele. */
+export const FOLGA_SEG = 0.002;
+
 export function textoCompasso(mapa, qn) {
   const c = mapa.compassoEm(qn);
   return `${c.n}.${c.tempo}`;
@@ -177,14 +207,15 @@ export function prender(mapa, qn) {
   return { guid: p.guid, nome: p.base, vez: p.vez, desloc: arred(qn - p.qn) };
 }
 
-function acharParte(mapa, a) {
+/** A parte onde algo está preso: pelo GUID do marker e, se não tiver, pelo nome e a vez. */
+export function acharParte(mapa, a) {
   return (a.guid && mapa.partes.find(p => p.guid === a.guid))
     || mapa.partes.find(p => p.marker && p.base === a.nome && p.vez === a.vez)
     || null;
 }
 
 /**
- * Põe cues e acentos no lugar certo do mapa atual: segue a parte, refaz os segundos e ordena.
+ * Põe cues, acentos e telão no lugar certo do mapa atual: segue a parte, refaz os segundos e ordena.
  * Parte apagada no Reaper: a luz fica onde estava (e volta a seguir se o marker voltar).
  */
 export function posicionar(musica) {
@@ -207,6 +238,7 @@ export function posicionar(musica) {
     acentos: (musica.acentos || []).map(a => {
       const x = lugar(a);
       return { ...x, fim: arred(mapa.segDe(x.qn + x.dur)) };
-    }).sort(ordem)
+    }).sort(ordem),
+    telao: (musica.telao || []).map(lugar).sort(ordem)
   };
 }

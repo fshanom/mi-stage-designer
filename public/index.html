@@ -14,37 +14,34 @@
   <link rel="stylesheet" href="./linha.css" />
 </head>
 <body>
-  <nav id="modulos" aria-label="Módulos do show">
-    <button class="btn secundario sm ativo" data-modulo="luz">Luz / Show</button>
-    <button class="btn secundario sm" data-modulo="visual">Visual</button>
-    <button class="btn secundario sm" data-modulo="letras">Letras</button>
-    <button class="btn secundario sm" id="abrir-telao">Abrir telão ↗</button>
-  </nav>
+  <!-- ================= Barra única: os menus do app, e o que serve em qualquer tela ================= -->
+  <header id="barra">
+    <img src="/brand/logo-03.svg" alt="MI Stage Designer" class="barra-selo" />
+    <nav id="menu" aria-label="Menu">
+      <button data-tab="show"><i data-icone="radio" data-tam="14"></i> Show</button>
+      <button data-tab="musicas"><i data-icone="music" data-tam="14"></i> Músicas</button>
+      <button data-tab="cenas"><i data-icone="layers" data-tam="14"></i> Cenas</button>
+      <button data-modulo="visual"><i data-icone="image" data-tam="14"></i> Visual</button>
+      <button data-modulo="letras"><i data-icone="mic-vocal" data-tam="14"></i> Letras</button>
+      <button data-tab="patch"><i data-icone="lightbulb" data-tam="14"></i> Patch</button>
+      <button data-tab="ajustes"><i data-icone="settings" data-tam="14"></i> Ajustes</button>
+    </nav>
+    <div class="barra-direita">
+      <div class="status-linha">
+        <span class="status" id="status-reaper" title=""><i class="ponto"></i><span>Reaper</span></span>
+        <span class="status" id="status-dmx" title=""><i class="ponto"></i><span>DMX</span></span>
+        <span class="status" id="status-midi" title=""><i class="ponto"></i><span>MIDI</span></span>
+      </div>
+      <button id="btn-painel" class="btn secundario sm" title="Painel ao vivo: operar na mão (abre numa janela; dá pra usar no iPad)"><i data-icone="sliders-horizontal" data-tam="14"></i> Painel</button>
+      <button id="btn-blackout" class="btn secundario sm" title="Blackout (B)"><i data-icone="moon" data-tam="14"></i> Blackout</button>
+      <button class="btn secundario sm" id="abrir-telao">Abrir telão ↗</button>
+    </div>
+  </header>
   <iframe id="modulo-visual" title="Visual e Letras" hidden allow="microphone; fullscreen"></iframe>
   <div id="app-shell">
     <!-- ================= Barra lateral ================= -->
     <aside id="sidebar">
-      <div class="marca">
-        <img src="/brand/logo-03.svg" alt="" class="marca-selo" />
-        <div class="marca-texto">
-          <div class="marca-nome">MI Stage</div>
-          <div class="rotulo rotulo-mini">Designer</div>
-        </div>
-      </div>
-
-      <nav class="abas" aria-label="Seções">
-        <button class="tab-btn active" data-tab="show"><i data-icone="radio" data-tam="14"></i> Show</button>
-        <button class="tab-btn" data-tab="cenas"><i data-icone="layers" data-tam="14"></i> Cenas</button>
-        <button class="tab-btn" data-tab="musicas"><i data-icone="music" data-tam="14"></i> Músicas</button>
-        <button class="tab-btn" data-tab="patch"><i data-icone="lightbulb" data-tam="14"></i> Patch</button>
-        <button class="tab-btn" data-tab="ajustes"><i data-icone="settings" data-tam="14"></i> Ajustes</button>
-      </nav>
-
       <div class="tab-content active" data-panel="show">
-        <header class="cabecalho">
-          <span class="rotulo">Ao vivo · Reaper ou na mão</span>
-          <h1 class="titulo-misturado" data-titulo="show"></h1>
-        </header>
         <div id="painel-show" class="stack" style="gap:12px"></div>
       </div>
 
@@ -103,29 +100,50 @@
       </div>
 
       <div class="top-grupo">
+        <div class="espaco-faz" title="O que a tecla Espaço faz"><span>Espaço</span>
+          <div class="alternador" id="espaco-faz">
+            <button data-espaco="playback" title="Espaço toca e pausa o playback no Reaper">Playback</button>
+            <button data-espaco="cue" title="Espaço adianta a próxima cue (GO)">Cue</button>
+          </div>
+        </div>
         <label class="master" title="Master: brilho geral">
           <input id="master" type="range" min="0" max="1" step="0.01" value="1" aria-label="Master" />
           <span id="master-valor">100%</span>
         </label>
-        <button id="btn-painel" class="btn secundario sm" title="Painel ao vivo: operar na mão (abre numa janela; dá pra usar no iPad)"><i data-icone="sliders-horizontal" data-tam="14"></i> Painel</button>
-        <button id="btn-blackout" class="btn secundario sm" title="Blackout (B)"><i data-icone="moon" data-tam="14"></i> Blackout</button>
-        <div class="status-linha">
-          <span class="status" id="status-reaper" title=""><i class="ponto"></i><span>Reaper</span></span>
-          <span class="status" id="status-dmx" title=""><i class="ponto"></i><span>DMX</span></span>
-          <span class="status" id="status-midi" title=""><i class="ponto"></i><span>MIDI</span></span>
-        </div>
       </div>
     </header>
 
     <!-- ================= Palco + botoeira ================= -->
     <main id="principal">
+      <section id="agora-show" aria-label="O que está no ar">
+        <div class="as-bloco"><strong id="as-nome"></strong><small id="as-detalhe"></small></div>
+        <div class="as-meio"><span id="as-seguir"></span><div class="as-linha"><div id="as-avisos"></div>
+          <span id="op-mao" hidden>
+            <button class="btn primario sm" id="op-guardar" title="Põe o que está na mão no programa dessa parte">Guardar nessa parte</button>
+            <button class="btn secundario sm" id="op-soltar" title="Volta já pro que está programado">Soltar</button>
+          </span></div></div>
+        <div id="as-transporte" role="group" aria-label="Controles do show no Reaper">
+          <button class="btn secundario icone-so" data-show="anterior"><i data-icone="skip-back" data-tam="16"></i></button>
+          <button class="btn secundario icone-so" data-show="comeco" title="Toca a música do começo"><i data-icone="undo-2" data-tam="16"></i></button>
+          <button class="btn primario" data-show="play"></button>
+          <button class="btn secundario icone-so" data-show="parar" title="Para o show (a luz e o telão apagam)"><i data-icone="square" data-tam="16"></i></button>
+          <button class="btn secundario icone-so" data-show="proxima"><i data-icone="skip-forward" data-tam="16"></i></button>
+        </div>
+        <div class="as-bloco as-relogio"><strong id="as-tempo"></strong><small id="as-falta"></small></div>
+      </section>
       <section id="palco" aria-label="Como está a luz agora"></section>
+      <section id="telao-previa" aria-label="Como está o telão agora" hidden></section>
       <section id="linha" aria-label="Linha do tempo da música" hidden></section>
       <section id="botoeira">
+        <div id="op-topo">
+          <div class="alternador"><button data-op="luz" class="active">Luz na mão</button><button data-op="telao">Telão na mão</button></div>
+          <span id="op-abas"></span>
+        </div>
         <div id="botoes-cena" class="botoes-cena"></div>
+        <div id="op-telao" hidden></div>
         <div class="botoes-acao">
           <button class="botao-acao" data-acao="voltar" title="Cue anterior (←)"><i data-icone="skip-back" data-tam="14"></i> Voltar</button>
-          <button class="botao-acao go" data-acao="go" title="Próxima cue (Espaço)"><i data-icone="skip-forward" data-tam="14"></i> GO <kbd>Espaço</kbd></button>
+          <button class="botao-acao go" data-acao="go" title="Próxima cue (→)"><i data-icone="skip-forward" data-tam="14"></i> GO <kbd id="tecla-go">→</kbd></button>
           <button class="botao-acao" data-segurar="flash" title="Flash enquanto segura (F)"><i data-icone="sun" data-tam="14"></i> Flash <kbd>F</kbd></button>
           <button class="botao-acao" data-segurar="strobo" title="Strobo enquanto segura (S)"><i data-icone="zap" data-tam="14"></i> Strobo <kbd>S</kbd></button>
         </div>
@@ -142,6 +160,5 @@
 
   <div id="toast" role="status"></div>
   <script type="module" src="./app.js"></script>
-  <script type="module" src="./modulos.js"></script>
 </body>
 </html>

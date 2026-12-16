@@ -1,11 +1,13 @@
 (() => {
   'use strict';
-  const saida = new URLSearchParams(location.search).has('saida');
+  const busca = new URLSearchParams(location.search);
+  const saida = busca.has('saida');
+  const previa = saida && busca.has('previa'); // o telão pequeno ao lado da luz
   const app = () => window.MI_VISUAL_STUDIO;
   const letra = () => window.MI_LETRAS_UI;
   const $ = id => document.getElementById(id);
   let relogio, baseline, pendente = false, ultimaVersao = 0, vinculos = {};
-  let carregandoLogos = false, pronto = false, ultimoErro = '';
+  let carregandoLogos = false, pronto = false, ultimoErro = '', midiasProntas = '';
   const json = JSON.stringify;
   async function api(url, body) {
     const r = await fetch(url, body === undefined ? {} : {
@@ -53,7 +55,12 @@
     baseline = snapshot();
     ultimaVersao = d.versao;
   }
+  /** Segundos que já andaram desde a última mensagem (só com a música tocando). */
+  const correu = tocando => (tocando ? Math.min(0.5, (performance.now() - relogio.em) / 1000) : 0);
   window.MI_STAGE = {
+    pronto: false,
+    telao: () => (relogio?.telao ? { ...relogio.telao, t: relogio.telao.t + correu(relogio.telao.tocando) } : null),
+    previa: () => (relogio?.previa ? { ...relogio.previa, t: relogio.previa.t + correu(relogio.previa.tocando) } : null),
     quadro(now) {
       if (!relogio) return;
       const s = app().state;
@@ -68,14 +75,24 @@
     }
   };
   if (saida) {
-    document.body.classList.add('saida', 'stage-mode');
-    app().state.stageMode = true;
+    document.body.classList.add('saida', previa ? 'previa' : 'stage-mode');
+    app().state.stageMode = !previa;
     window.addEventListener('keydown', e => e.stopImmediatePropagation(), true);
     document.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.());
   }
+  let abaDoVisual = 'cena';
+  if (!saida && parent !== window) document.body.classList.add('no-menu');
   window.addEventListener('message', e => {
     if (e.origin !== location.origin || e.source !== parent || e.data?.tipo !== 'aba-visual') return;
-    if (['cena', 'letras'].includes(e.data.aba)) document.querySelector(`[data-tab="${e.data.aba}"]`)?.click();
+    // Visual e Letras são dois menus do app. Voltando pro Visual, fica a aba dele em que estava
+    const letras = e.data.aba === 'letras';
+    document.body.classList.toggle('so-letras', letras);
+    const abaAtual = document.querySelector('.tab-btn.active')?.dataset.tab;
+    if (letras !== (abaAtual === 'letras')) {
+      if (letras) abaDoVisual = abaAtual;
+      document.querySelector(`[data-tab="${letras ? 'letras' : abaDoVisual}"]`)?.click();
+    }
+    if (e.data.regiao) letra().abrirRegiao(e.data.regiao);
   });
   async function carregarVinculos() {
     const [dados, ps] = await Promise.all([api('/api/dados'), api('/visual/api/presets')]);
@@ -95,10 +112,13 @@
       aplicar(d);
       if (!saida && !Object.keys(d.config).length) await api('/visual/api/estado', snapshot());
       if (!saida) await carregarVinculos();
-      const eventos = new EventSource('/visual/api/ao-vivo');
+      window.MI_STAGE.pronto = true;
+      const eventos = new EventSource(`/visual/api/ao-vivo${saida && !previa ? '?telao=1' : ''}`);
       eventos.onmessage = async e => {
         const d = JSON.parse(e.data);
+        if (d.recarga > (relogio?.recarga ?? d.recarga)) return location.reload(); // importaram outro show
         relogio = { ...d, em: performance.now() };
+        if (json(d.midias) !== midiasProntas) { midiasProntas = json(d.midias); window.MI_MIDIAS.preparar(d.midias); }
         $('stage-conexao').textContent = 'Conectado · relógio compartilhado com a luz';
         if (pendente || carregandoLogos || (!saida && Object.keys(diferencas(snapshot())).length)) return;
         if (json(d.logoIds) !== json(app().logoLibrary.map(l => l.id)) && Object.keys(d.config).length) {

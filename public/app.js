@@ -5,6 +5,7 @@ import {
   cenaPorId, musicaPorId, digitando, temMudancaPendente
 } from './base.js';
 import { hidratarIcones } from './icones.js';
+import { foraDasTorres, limparPalco } from './torres.js';
 import { corDaCena, formatarTempo, prepararFixtures, batidaAtual } from './comum.js';
 import { iniciarMidi, midiEstado } from './midi.js';
 import { marcarSync } from './sincronizar.js';
@@ -13,20 +14,26 @@ import * as cenas from './aba-cenas.js';
 import * as musicas from './aba-musicas.js';
 import * as patch from './aba-patch.js';
 import * as ajustes from './aba-ajustes.js';
-import { fecharLinha } from './linha-do-tempo.js';
+import { abrirModulo, pintarMenu } from './modulos.js';
+import { espaco, fecharLinha } from './linha-do-tempo.js';
 
+const TELA_CHEIA = ['musicas', 'patch', 'ajustes']; // não precisam ver a luz do lado
 const ABAS = { show, cenas, musicas, patch, ajustes };
 const $ = sel => document.querySelector(sel);
 
 // ---------- Abas ----------
 function abrirAba(nome) {
-  fecharLinha();
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === nome));
+  if (nome !== 'show') { show.sair(); fecharLinha(); }
+  pintarMenu(nome);
+  abrirModulo('luz');
   document.querySelectorAll('.tab-content').forEach(p => p.classList.toggle('active', p.dataset.panel === nome));
-  localStorage.setItem('mi-stage-aba', nome);
+  document.body.classList.toggle('tela-show', nome === 'show');
+  document.body.classList.toggle('tela-cheia', TELA_CHEIA.includes(nome));
+  if (nome === 'show') show.entrar();
 }
-document.querySelectorAll('.tab-btn').forEach(b => { b.onclick = () => abrirAba(b.dataset.tab); });
+document.querySelectorAll('#menu [data-tab]').forEach(b => { b.onclick = () => abrirAba(b.dataset.tab); });
 ouvir('abrir-aba', abrirAba);
+ouvir('programar', id => { abrirAba('show'); show.programar(id); });
 
 // ---------- Palco (como a luz está agora) ----------
 let celulasPalco = new Map(); // fixtureId → [elementos]
@@ -43,19 +50,28 @@ function montarPalco() {
   // Cada refletor aparece uma vez, na ordem do patch (a mesma em que os efeitos andam).
   // Como um refletor pode estar em vários grupos, os grupos vão no título (passar o mouse).
   const nomeGrupo = id => p.grupos.find(g => g.id === id)?.nome;
-  palco.innerHTML = `
-    <div class="palco-fila">
-      <div class="palco-refletores">
-        ${prontos.map(f => {
-          const grupos = f.grupos.map(nomeGrupo).filter(Boolean);
-          return `
-          <div class="refletor" data-fx="${esc(f.id)}" title="${esc(f.nome)} · canal ${f.endereco}${grupos.length ? ` · grupos: ${esc(grupos.join(', '))}` : ''}">
-            ${f.celulas > 1 ? `<div class="barra">${'<i></i>'.repeat(f.celulas)}</div>` : '<div class="lente"></div>'}
-            <small>${esc(f.nome)}</small>
-          </div>`;
-        }).join('')}
-      </div>
-    </div>`;
+  const refletor = (f, naTorre) => {
+    const grupos = f.grupos.map(nomeGrupo).filter(Boolean);
+    // Na torre é sempre uma barra; a de uma cor só acende inteira
+    const barras = f.celulas > 1 ? f.celulas : naTorre ? 8 : 0;
+    return `
+      <div class="refletor" data-fx="${esc(f.id)}" title="${esc(f.nome)} · canal ${f.endereco}${grupos.length ? ` · grupos: ${esc(grupos.join(', '))}` : ''}">
+        ${barras ? `<div class="barra">${'<i></i>'.repeat(barras)}</div>` : '<div class="lente"></div>'}
+        <small>${esc(f.nome)}</small>
+      </div>`;
+  };
+  const fila = lista => `<div class="palco-fila"><div class="palco-refletores">${lista.map(f => refletor(f)).join('')}</div></div>`;
+  const montagem = limparPalco(p.palco, prontos.map(f => f.id));
+  const torres = montagem.torres.filter(t => t.some(Boolean));
+  if (!torres.length) palco.innerHTML = fila(prontos);
+  else {
+    // As torres como a plateia vê; quem não está em nenhuma fica no meio do palco
+    const porId = id => prontos.find(f => f.id === id);
+    const meio = Math.ceil(torres.length / 2);
+    const fora = foraDasTorres(montagem, prontos.map(f => f.id)).map(porId);
+    const lado = (lista, nome) => `<div class="palco-lado ${nome}">${lista.map(t => `<div class="palco-torre">${t.map(id => (id ? refletor(porId(id), true) : '<div class="refletor vago"></div>')).join('')}</div>`).join('')}</div>`;
+    palco.innerHTML = `<div class="palco-torres${montagem.emPe ? ' em-pe' : ''}">${lado(torres.slice(0, meio), 'esq')}${fora.length ? fila(fora) : ''}${lado(torres.slice(meio), 'dir')}</div>`;
+  }
   celulasPalco = new Map();
   palco.querySelectorAll('.refletor').forEach(el => {
     celulasPalco.set(el.dataset.fx, [...el.querySelectorAll('.lente, .barra i')]);
@@ -72,7 +88,7 @@ function pintarPalco(v) {
     const cores = v.luz[id];
     if (!cores) continue;
     for (let k = 0; k < els.length; k++) {
-      const c = cores[k] || '#000000';
+      const c = (cores.length === 1 ? cores[0] : cores[k]) || '#000000';
       const el = els[k];
       if (el._cor === c) continue;
       el._cor = c;
@@ -119,6 +135,24 @@ function marcarBotoeira(v) {
   });
   document.querySelectorAll('[data-segurar]').forEach(b => b.classList.toggle('active', Boolean(v[b.dataset.segurar])));
 }
+
+// ---------- O que o Espaço faz: o playback (Reaper) ou a próxima cue ----------
+let espacoFaz = localStorage.getItem('espaco') === 'cue' ? 'cue' : 'playback';
+function pintarEspaco() {
+  document.querySelectorAll('[data-espaco]').forEach(b => {
+    b.classList.toggle('active', b.dataset.espaco === espacoFaz);
+    b.setAttribute('aria-pressed', b.dataset.espaco === espacoFaz);
+  });
+  $('#tecla-go').textContent = espacoFaz === 'cue' ? 'Espaço' : '→';
+}
+$('#espaco-faz').addEventListener('click', e => {
+  const b = e.target.closest('[data-espaco]');
+  if (!b) return;
+  espacoFaz = b.dataset.espaco;
+  localStorage.setItem('espaco', espacoFaz);
+  pintarEspaco();
+});
+pintarEspaco();
 
 document.querySelectorAll('[data-acao]').forEach(b => { b.onclick = () => acao(b.dataset.acao); });
 
@@ -223,7 +257,13 @@ document.addEventListener('keydown', e => {
     if (c) tocarCena(c.id);
     return;
   }
-  if (k === ' ' || k === 'arrowright') { e.preventDefault(); if (!e.repeat) acao('go'); return; }
+  if (k === ' ') {
+    e.preventDefault();
+    document.activeElement?.blur(); // a tecla é do show, não do último botão clicado
+    if (!e.repeat) { if (espacoFaz === 'cue') acao('go'); else espaco(); }
+    return;
+  }
+  if (k === 'arrowright') { e.preventDefault(); if (!e.repeat) acao('go'); return; }
   if (k === 'arrowleft') { e.preventDefault(); if (!e.repeat) acao('voltar'); return; }
   if (e.repeat) return;
   if (k === 'b') acao('blackout');
@@ -286,7 +326,7 @@ ouvir('mudou-patch', () => { montarPalco(); if (estado.vivo) pintarPalco(estado.
 // ---------- Início ----------
 montarTitulos();
 hidratarIcones();
-abrirAba(localStorage.getItem('mi-stage-aba') || 'show');
+abrirAba('show');
 carregar()
   .then(() => {
     conectarAoVivo();

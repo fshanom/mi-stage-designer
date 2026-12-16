@@ -143,7 +143,32 @@ test('motor: prévia com BPM, compasso, acentos e mão por cima', async () => {
 
     motor.acao({ tipo: 'auto' });
     assert.equal(motor.publico().ensaio, null, 'comando de show sai da prévia');
+    await quadro();
+    motor.acao({ tipo: 'ensaio', musica: 'm', qn: 186 });
+    const antes = motor.publico().cena;
+    await quadro();
+    motor.acao({ tipo: 'ensaio' });
+    await quadro();
+    assert.equal(motor.publico().cena, antes, 'fechou a prévia: volta a luz que estava');
     motor.acao({ tipo: 'ensaio', musica: 'm', qn: 0 });
+
+    // prévia parada: mexer no cursor do Reaper leva ela junto, menos o eco do próprio clique
+    let pos = 1005;
+    Object.assign(reaper, { posicaoAgora: () => pos, regiaoEm: () => ({ nome: 'Movediça', inicio: 1000, fim: 1300 }) });
+    reaper.estado.conectado = true;
+    await quadro();
+    const de = motor.publico();
+    pos = 1010;
+    await quadro();
+    assert.equal(motor.publico().qn, de.qn, 'logo depois do clique, espera');
+    await new Promise(r => setTimeout(r, 700));
+    p = motor.publico();
+    assert.equal(p.tempo, 10);
+    assert.equal(p.ensaio.movidos, de.ensaio.movidos + 1);
+    Object.assign(reaper, { regiaoEm: () => ({ nome: 'Outra', inicio: 1000, fim: 1300 }) });
+    pos = 1020;
+    await quadro();
+    assert.ok(motor.publico().ensaio, 'numa região sem música aqui, não muda nada');
 
     // o Reaper tocando tira a prévia do ar e não deixa ela voltar
     Object.assign(reaper.estado, { conectado: true, tocando: true });

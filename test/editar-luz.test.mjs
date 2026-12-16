@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mapaDa, mapaDaRegiao } from '../public/mapa.js';
-import { irmaos, limparParte, mover, mudar, porAcento, porCena, tirar } from '../public/editar-luz.js';
+import { fimDoTamanho, mapaDa, mapaDaRegiao, tamanhoDe } from '../public/mapa.js';
+import { apagarNaParte, apagarTroca, irmaos, limparParte, mover, mudar, porAcento, porCena, porTamanho, tirar } from '../public/editar-luz.js';
 import { sincronizar } from '../lib/repertorio.mjs';
 import { limparMusicas } from '../lib/dados.mjs';
 
@@ -37,7 +37,7 @@ test('acento no meio da parte não cai fora de um refrão mais curto', () => {
   assert.deepEqual(m.acentos.map(a => a.qn), [146]);
 });
 
-test('mover em cima de outra luz troca ela; limpar tira só da parte', () => {
+test('mover em cima de outra luz troca ela; limpar deixa só aquela parte vazia', () => {
   const m = nova();
   porCena(m, 0, 'a', true);
   porCena(m, 10, 'b', true);
@@ -45,7 +45,26 @@ test('mover em cima de outra luz troca ela; limpar tira só da parte', () => {
   mover(m, 'cues', m.cues[1], 0, true);
   assert.deepEqual(cues(m), [[0, 'b'], [60, 'c'], [120, 'c'], [144, 'c']]);
   limparParte(m, mapaDa(m).partes[1], true);
-  assert.deepEqual(cues(m), [[0, 'b']]);
+  assert.deepEqual(cues(m), [[0, 'b'], [60, null], [100, 'c'], [120, null]], 'a ponte, que seguia o refrão, não muda');
+});
+
+test('cortar e apagar deixa espaço vazio; a cena de antes não se estica', () => {
+  const m = nova();
+  porCena(m, 0, 'a', false);
+  porCena(m, 20, 'b', false);
+  porCena(m, 40, 'c', false);
+  apagarTroca(m, 'cues', m.cues[1], false);
+  assert.deepEqual(cues(m), [[0, 'a'], [20, null], [40, 'c']]);
+  assert.deepEqual(cues(limparMusicas({ musicas: [{ ...m, id: 'x', nome: 'X' }] }).musicas[0]), cues(m), 'sobrevive ao disco');
+  apagarTroca(m, 'cues', m.cues[2], false);
+  assert.deepEqual(cues(m), [[0, 'a'], [20, null]], 'dois vazios seguidos viram um');
+  porCena(m, 20, 'd', false);
+  apagarNaParte(m, 'cues', mapaDa(m).partes[0], false); // o pedaço da frente
+  assert.deepEqual(cues(m), [[20, 'd']], 'antes da primeira já é vazio');
+  apagarNaParte(m, 'cues', mapaDa(m).partes[2], false); // só a ponte, no meio da mesma cena
+  assert.deepEqual(cues(m), [[20, 'd'], [100, null], [120, 'd']]);
+  tirar(m, 'cues', m.cues[1], false);
+  assert.equal(m.cues[1].cena, 'd', 'continuar a de antes tira o espaço');
 });
 
 test('setlist do MI Playback: chegam partes e compassos, e a luz anda com o marker', () => {
@@ -63,4 +82,55 @@ test('setlist do MI Playback: chegam partes e compassos, e a luz anda com o mark
   const antigo = recebido(PARTES);
   delete antigo.regioes[0].tempo;
   assert.equal(sincronizar(musicas, antigo).musicas[0].mapa.partes.length, 5, 'MI Playback antigo não apaga as partes');
+});
+
+test('tamanho digitado vai e volta em qualquer compasso das músicas de verdade', () => {
+  for (const r of reais) {
+    const mapa = mapaDa({ mapa: mapaDaRegiao(r) });
+    for (const b of mapa.barras.filter((_, i) => i % 7 === 0)) {
+      for (const n of [0.5, 1, 3, 20]) {
+        for (const u of ['compassos', 'batidas']) {
+          const fim = fimDoTamanho(mapa, b.qn, n, u);
+          assert.ok(Math.abs(tamanhoDe(mapa, b.qn, fim - b.qn, u) - n) < 0.01, `${r.nome}, compasso ${b.n}: ${n} ${u}`);
+        }
+      }
+      const alvo = mapa.barras[b.n - 1 + 3];
+      if (alvo) assert.ok(Math.abs(fimDoTamanho(mapa, b.qn, 3, 'compassos') - alvo.qn) < 0.01, `${r.nome}: 3 compassos acabam no começo de um compasso`);
+    }
+  }
+});
+
+test('blackout de 20 compassos sobrevive ao disco', () => {
+  const m = { id: 'a', nome: 'A', bpm: 120, cues: [], acentos: [], telao: [], mapa: null };
+  porAcento(m, 0, 'blackout', 1, false);
+  porTamanho(m, 'acentos', m.acentos[0], 20, 'compassos', false);
+  assert.equal(limparMusicas({ musicas: [m] }).musicas[0].acentos[0].dur, 80);
+});
+
+test('tamanho da luz: no fim volta a de antes, crescer empurra a próxima', () => {
+  const m = { id: 'a', nome: 'A', bpm: 120, cues: [], acentos: [], telao: [], mapa: null };
+  const tam = (i, n, u = 'compassos') => porTamanho(m, 'cues', m.cues[i], n, u, false, { cena: null });
+  porCena(m, 0, 'a', false);
+  tam(0, 2);
+  assert.deepEqual(cues(m), [[0, 'a'], [8, null]], 'sem nada antes: acaba em sem luz');
+  assert.deepEqual(cues(limparMusicas({ musicas: [m] }).musicas[0]), [[0, 'a'], [8, null]]);
+  tam(0, 4);
+  assert.deepEqual(cues(m), [[0, 'a'], [16, null]]);
+  porCena(m, 16, 'b', false);
+  porCena(m, 32, 'c', false);
+  tam(1, 2);
+  assert.deepEqual(cues(m), [[0, 'a'], [16, 'b'], [24, 'a'], [32, 'c']]);
+  tam(1, 5, 'batidas');
+  assert.deepEqual(cues(m), [[0, 'a'], [16, 'b'], [21, 'a'], [32, 'c']], 'encurtar de novo não deixa sobra');
+  tam(1, 6);
+  assert.deepEqual(cues(m), [[0, 'a'], [16, 'b'], [40, 'c']], 'passou por cima: a última troca vai pro fim');
+});
+
+test('tamanho da luz vale pros refrões iguais', () => {
+  const m = nova();
+  porCena(m, 0, 'v', false);
+  porCena(m, 60, 'r', true);
+  porTamanho(m, 'cues', m.cues.find(q => q.cena === 'r'), 2, 'batidas', true, { cena: null });
+  assert.equal(m.cues.filter(q => q.cena === 'r').length, 3);
+  for (const q of m.cues.filter(x => x.cena === 'r')) assert.equal(m.cues[m.cues.indexOf(q) + 1].cena, 'v');
 });

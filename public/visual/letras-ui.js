@@ -256,6 +256,12 @@
       const m = musicaPorId(player.musicaId);
       return m ? { fonte: 'audio', musica: m, t: player.el.currentTime, tocando: !player.el.paused } : null;
     }
+    // Prévia da linha do tempo, sem o Reaper
+    const p = window.MI_STAGE?.previa?.();
+    if (p) {
+      const m = musicas.find((x) => chaveNome(x.regiao || x.nome) === chaveNome(p.regiao)) || null;
+      return { fonte: 'previa', musica: m, t: p.t, pos: p.t, tocando: p.tocando };
+    }
     if (!reaper.conectado) return null;
     const pos = posicaoReaper();
     if (pos === null) return null;
@@ -617,12 +623,12 @@
         </div>
         <p class="dica">Se a letra aparece atrasada no telão, aumenta.</p>
         <label class="campo-rotulado"><span class="rotulo">Porta do Reaper</span>
-          <input id="reaper-porta" class="campo" type="number" value="${esc(prefs.porta)}" disabled title="Configure a porta em Luz → Ajustes; a conexão é compartilhada." />
+          <input id="reaper-porta" class="campo" type="number" value="${esc(prefs.porta)}" disabled title="Configure a porta em Ajustes; a conexão é compartilhada." />
         </label>
         ${reaper.conectado ? '' : `
           <div class="aviso">
             <strong>Como ligar o Reaper</strong>
-            <em>Preferences → Control/OSC/web → Add → Web browser interface</em>, na porta acima e sem senha.
+            <em>Preferences → Control/OSC/web → Add → Web browser interface</em>, na porta acima. O usuário e a senha, se tiver, vão em <em>Ajustes → Reaper</em>.
             Cada música do show é uma região com o nome dela. O app acha e liga sozinho.
           </div>`}
       </section>`;
@@ -1563,6 +1569,8 @@
   }
 
   // ---------------------------------------------------------------------------
+  let regiaoPedida = null;
+  let carregou = false;
   async function iniciar() {
     try {
       musicas = (await (await fetch('/api/letras')).json()).musicas || [];
@@ -1574,12 +1582,21 @@
       if (!m.visual) { m.visual = proximoVisual(); salvarDepois(m, 0); }
     }
     renderLista();
+    carregou = true;
+    if (regiaoPedida) window.MI_LETRAS_UI.abrirRegiao(regiaoPedida);
     consultarReaper();
     atualizarIA();
   }
 
   window.MI_LETRAS_UI = {
     quadro, tecla, alternarLetra,
+    /** A linha do tempo manda abrir a letra de uma região. */
+    abrirRegiao(nome) {
+      regiaoPedida = nome;
+      if (!carregou) return; // as letras ainda estão chegando
+      const m = musicas.find((x) => chaveNome(x.regiao || x.nome) === chaveNome(nome));
+      if (m) abrirEditor(m.id); else renderLista();
+    },
     preferencias: () => ({ ativa: prefs.ativa, adiantarMs: prefs.adiantarMs, estilo: prefs.estilo }),
     aplicarPreferencias: novas => Object.assign(prefs, novas),
     async recarregar() {

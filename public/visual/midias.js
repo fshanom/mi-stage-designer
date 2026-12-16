@@ -63,6 +63,9 @@
     return v.readyState >= 2 ? v : null;
   }
 
+  /** Carrega antes da hora o que a música vai usar (o vídeo entra sem atraso). */
+  function preparar(nomes) { for (const n of nomes || []) obter(n, vivo); }
+
   /** Depois de cada quadro: vídeo que saiu da tela para de tocar. */
   function fimDoQuadro() {
     for (const it of vivo.values()) {
@@ -139,6 +142,6 @@
     url, tipoDe, aceita,
     get lista() { return lista; },
     atualizar, enviar, apagar,
-    paraTela, fimDoQuadro, quadroExato
+    paraTela, preparar, fimDoQuadro, quadroExato
   };
 })();

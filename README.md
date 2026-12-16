@@ -2,13 +2,13 @@
 
 ## Luz, visual e letras no mesmo app
 
-A barra superior alterna entre **Luz / Show**, **Visual** e **Letras**. O módulo visual
+A barra de cima tem todos os menus: **Show**, **Músicas**, **Cenas**, **Visual**, **Letras**, **Patch** e **Ajustes**. *Músicas*, *Patch* e *Ajustes* usam a tela inteira. À direita ficam o que serve em qualquer tela: conexões, *Painel*, *Blackout* e *Abrir telão*. O módulo visual
 inclui as 16 cenas WebGL do MI Visual Studio, logos, presets e exportação MP4 H.264.
 
 - **Abrir telão** abre uma janela dedicada. No app, ela vai para a segunda tela em
   tela cheia; com uma tela só, abre em janela. O menu **Show → Tela do telão** permite
   escolher a saída. Fechar o telão mantém o controle de luz funcionando.
-- **Reaper compartilhado:** configure a conexão em **Luz → Ajustes**. Luz e letras
+- **Reaper compartilhado:** configure a conexão em **Ajustes**. Luz e letras
   usam a mesma conexão e posição. O visual da letra entra ao mudar de região.
 - **BPM:** em **Visual → Cena → Show integrado**, ative **Seguir BPM da luz** e
   escolha quantas batidas completam um loop. Desativado, vale a duração em segundos.
@@ -90,6 +90,68 @@ No app instalado, o show (patch, cenas, músicas, ajustes) fica em `~/Library/Ap
 
 Rodando do projeto (`npm run app`), o app usa o `data/` do projeto.
 
+### Levar o show pra outro Mac
+
+Em **Ajustes → Levar o show**:
+
+- **Exportar show** gera um arquivo `.mishow` com patch, cenas, luz e telão das músicas, setlist, cores, presets, letras, áudios e mídias. Ficam de fora a IA das letras e os MP4 exportados.
+- **Importar show** mostra o que tem no arquivo, pede confirmação, guarda o show atual em `backups/` (na pasta do show) e troca tudo. Pra voltar, é só importar o backup. Não importa com o Reaper tocando.
+- A porta DMX, a ligação com o Reaper e o código do painel são de cada computador e não mudam. Os botões do controlador MIDI vêm do arquivo, se ele tiver algum.
+- **Conferir com o Reaper** lista as músicas e partes programadas que não existem no projeto aberto. A ligação é pelo GUID (mesmo `.RPP`) ou, em outro projeto, pelo nome da região e da parte.
+
+O `.mishow` é um `.tar.gz` comum (`lib/pacote.mjs`). O passo a passo completo, com os dois apps, vem a seguir.
+
+<!-- kit:começo -->
+## Passo a passo: o show em outro Mac
+
+O outro Mac precisa de chip Apple (M1 ou mais novo), macOS 13 ou mais novo e Reaper 7 instalado.
+
+### 1. Neste Mac, junta quatro coisas num pendrive (ou AirDrop)
+
+1. **O kit** (`Kit MI Show.zip`), com os dois apps e o instalador. No Terminal, `cd ~/DEV/mi-stage-designer && npm run kit`; ele sai na pasta `dist/`.
+2. **O show:** no Stage Designer, *Ajustes → Levar o show → Exportar show*. Sai um arquivo `.mishow`.
+3. **O projeto do Reaper com os áudios:** *File → Save project as*, marcando a opção de copiar as mídias pra pasta do projeto. Leva a pasta inteira. O setlist do MI Playback vai dentro do projeto.
+4. **A interface DMX e o cabo do telão.**
+
+### 2. No outro Mac, instala
+
+1. Abre o Reaper uma vez e fecha.
+2. Descompacta o kit e dá duplo clique em `instalar.command`. Se o Mac bloquear: *Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim*.
+3. Ele instala o Stage Designer e o MI Playback e, no fim, diz o que falta. Se faltar o ReaPack ou o ReaImGui, os passos 1 e 2 de `mi-playback-manager/INSTALAR-MAC.md` mostram como instalar.
+
+Pra ver de novo o que falta, sem instalar nada: `bash instalar.command --conferir`.
+
+### 3. Cria a porta MIDI (uma vez só)
+
+1. Abre o app *Configuração de Áudio e MIDI* → menu *Janela → Mostrar Estúdio MIDI* → duplo clique em *Driver IAC*.
+2. Marca *Dispositivo está online* e, em *Portas*, adiciona uma com o nome exato **MI Show**.
+
+### 4. Ajusta o Reaper (uma vez só)
+
+1. *Settings → MIDI*: habilita a **saída** MI Show com *Send clock/SPP*. A **entrada** MI Show fica desligada.
+2. *Settings → Control/OSC/web → Add → Web browser interface*: porta **8080**, com usuário e senha.
+3. *Settings → Audio → Device*: escolhe a placa de som desse Mac.
+
+### 5. Traz o show
+
+1. Abre o projeto do show no Reaper e a janela do MI Playback Manager. Confere as saídas de áudio das tracks: a placa pode ser outra.
+2. Abre o Stage Designer. Se o Mac bloquear, é o mesmo *Abrir Mesmo Assim*.
+3. *Ajustes → Importar show* e escolhe o `.mishow`. O show que estava ali vira um backup.
+4. Em *Ajustes*, escolhe a interface DMX e digita o usuário e a senha do Reaper. Esses ajustes são de cada Mac e não vão no arquivo.
+5. *Show → Tela do telão*: escolhe a tela certa.
+
+### 6. Confere antes do show
+
+- *Ajustes → Conferir com o Reaper* não pode listar nada faltando.
+- No alto da tela, Reaper e DMX ligados.
+- *Patch → Montagem do palco*: clica em cada ribalta e vê se a certa pisca.
+- Toca uma música inteira e uma emenda, com as ribaltas e o telão ligados.
+
+### Depois
+
+Os dois Macs não ficam sincronizados. Mudou a luz em um, exporta e importa de novo no outro: o importar troca o show inteiro. Pra atualizar os apps, monta outro kit e roda o `instalar.command` dele; o show de cada Mac continua.
+<!-- kit:fim -->
+
 ### Mudar o app
 
 O código continua aqui em `~/DEV/mi-stage-designer`. O `.app` é só ele empacotado:
@@ -114,8 +176,30 @@ A saída DMX (`native/dmxout`) é compilada pelo `clang` das Command Line Tools 
 1. **Patch:** cadastra os refletores, o perfil de cada um (quantos canais e em que ordem), o endereço DMX e o grupo (Frente, Fundo, Ribalta…). Vem um exemplo pronto pra apagar ou ajustar. Se o perfil do seu refletor não estiver nos genéricos, copia um parecido e ajusta pelo manual dele.
 2. **Cenas:** cada cena tem camadas; cada camada acende um grupo com um efeito e as cores da identidade. A ordem da lista é a ordem dos botões no palco (teclas `1` a `0`).
 3. **Músicas:** com o MI Playback Manager aberto, o setlist dele aparece aqui sozinho, na mesma ordem, com BPM, duração e o aviso *Sem luz* no que falta programar. A ordem e as músicas só mudam no MI Playback; as cues são daqui e ficam presas à música (pelo identificador da região): reordenar, trocar de setlist ou renomear a região não apaga a luz. Quem sai do setlist vai pra *Fora do setlist*, com as cues. O BPM acompanha o Reaper até você mudar ele aqui. *Sincronizar* busca o setlist na hora e avisa se o MI Playback não responder. Sem o MI Playback, *Do Reaper* cria as músicas a partir das regiões.
-4. **Linha do tempo:** clica na música. As partes, os compassos e o BPM vêm do Reaper (veja abaixo); você escolhe a luz de cada parte e põe os acentos.
-5. **No show:** modo **Automático**. O Reaper toca, cada região puxa a sua música e as cues entram sozinhas, com os efeitos no tempo dela. Pra assumir na mão, é só tocar uma cena (vai pro **Manual**); `A` ou o próximo play no Reaper voltam pro automático. Pra ficar no manual mesmo depois do play, aperta o botão **Manual**. Trecho sem luz programada fica sem cena.
+4. **Linha do tempo:** clica na música. Ela abre na tela de show, com as partes, os compassos e o BPM do Reaper (veja abaixo); você escolhe a luz e o telão de cada parte e põe os acentos.
+5. **No show:** modo **Automático**. O Reaper toca, cada região puxa a sua música e a luz e o telão entram sozinhos, no tempo dela. Trecho sem luz programada fica sem cena.
+
+## Tela de show
+
+É a tela que abre com o app.
+
+- **No alto:** música, parte, compasso, o que vem a seguir, tempo e quanto falta. Os avisos (Reaper desconectado, DMX com erro, blackout ligado, janela do telão fechada) aparecem ali.
+- **Setlist:** à esquerda. A tela segue sozinha a música que toca. Clicar noutra abre ela pra preparar, sem mexer no que está no ar; *← No ar* volta.
+- **Ajustar tocando:** clica numa parte ou num bloco. A música continua e o cursor não pula; o que está no ar só muda se você editar o trecho que está tocando. `Esc` ou *Fechar edição* volta pra operação.
+- **Na mão:** os botões de cena, telão, GO, flash e strobo ficam no **Manual** (e aparecem no *Gravar*); no Automático a tela é só da programação, e as teclas continuam valendo. Tocando no Automático, uma cena ou um visual do telão escolhido na mão vale até a próxima troca programada, e o programa volta sozinho. *Guardar nessa parte* põe no programa; *Soltar* volta na hora. O *GO* adianta a próxima luz. Pra segurar de vez, aperta **Manual** (`A` volta pro Automático).
+- **Parado:** uma cena na mão fica até o próximo play.
+
+### Tocar o Reaper daqui
+
+Os botões do alto da tela de show mandam no MI Playback: **anterior**, **do começo**, **Play / Pausar / Continuar**, **parar** e **próxima**. O setlist, as emendas e o loop continuam com ele. Tocando, *anterior* e *próxima* mudam só qual vem depois.
+
+Com tudo parado, clicar numa música do setlist já deixa ela pronta no Reaper. Tocando ou pausado, clicar só abre a música pra ver; pra mexer no show tem o botão **Tocar em seguida** (ou **Deixar pronta**, na pausa).
+
+Precisa da janela do MI Playback aberta, com a MI Show, e da interface web do Reaper ligada (veja *Ligar o Reaper*). Se faltar algo, os botões ficam apagados e dizem o quê. O `Espaço` também toca, pausa e continua; pra ele voltar a adiantar a cue, troca **Espaço: Playback / Cue** na barra de cima. `GO` e `Voltar` são só da luz. Os botões só funcionam no próprio Mac, não pelo iPad.
+
+### Montagem do palco
+
+No **Patch**, o card *Montagem do palco* diz em que torre e em que altura fica cada refletor, e o preview da luz passa a mostrar o palco como a plateia vê. *Montar em torres de 2* monta na ordem do patch (a primeira dupla na direita, debaixo pra cima); depois é clicar num refletor e no lugar novo. Muda só o desenho: endereços, grupos, cenas e a ordem dos efeitos continuam iguais.
 
 ## Linha do tempo
 
@@ -123,14 +207,22 @@ A saída DMX (`native/dmxout`) é compilada pelo `clang` das Command Line Tools 
 
 - **Luz da parte:** clica na parte e escolhe a cena (ou teclas `1` a `0`). *Valer pras N partes* aplica nas outras de mesmo nome. Sem cena, a parte segue com a luz de antes.
 - **Trocar no meio:** clique duplo na faixa Luz, ou *Trocar a luz no cursor*. Arrasta o começo do bloco pra mudar de lugar.
-- **Acentos:** flash, blackout e strobo por cima da luz. Escolhe o tipo embaixo e clica na faixa. Arrasta pra mover; a duração fica no painel. O clique gruda no começo da parte ou do compasso; com `Shift`, encaixa em 1/4 de batida.
-- **Prévia:** `Espaço` toca dali, sem o Reaper (e sem som). A luz sai também pelo DMX. O Reaper tocando, o GO ou o Automático tiram a prévia do ar.
-- **Gravar:** com o Reaper ou a prévia tocando, cada cena, flash, strobo ou blackout que você tocar entra na batida mais próxima.
-- `←` `→` andam uma batida (com `Shift`, um compasso), `Delete` tira, `⌘Z` desfaz, `⌘` + rolagem aproxima.
+- **Telão da parte:** com a parte selecionada, escolhe do lado da luz: um preset, uma das 16 cenas, imagem ou vídeo (*Trazer arquivo*) ou preto. A prévia do telão fica ao lado dos refletores. Trocar no meio, arrastar, repetir nas partes iguais e desfazer funcionam como na luz.
+- **Ajustar o telão:** cores, logo, velocidade (em batidas) e intensidade daquela parte. O preset original não muda; *Guardar preset* cria outro. Na imagem e no vídeo: tela cheia e quanto escurece atrás da letra. O vídeo entra do começo, sem som, e repete.
+- **Letra:** mostra onde cada linha entra. Clicar abre a letra na aba Letras.
+- **Acentos:** flash, blackout e strobo por cima da luz (o telão não muda). Escolhe o tipo ao lado do nome da faixa e clica na faixa. Arrasta pra mover; a duração fica no painel, nos botões ou no campo de tamanho. O clique gruda no começo da parte ou do compasso; com `Shift`, encaixa em 1/4 de batida.
+- **Tamanho:** com um acento, uma luz ou um telão selecionado, digita o número e escolhe *compassos* ou *batidas* (aceita 1,5). Na luz e no telão, que duram até a próxima troca: encurtar faz voltar o que estava antes (ou *Sem luz*, se não havia nada); aumentar empurra a próxima troca e tira as que ficarem no meio.
+- **Com som:** com tudo parado ou pausado, clicar na linha do tempo (ou andar com as setas) leva o cursor do Reaper pro mesmo ponto, e mexer no cursor do Reaper traz o daqui. O botão *Tocar* (ou `Espaço`) toca o VS dali; de novo, para. Com o Reaper tocando, o clique só marca o ponto: *Tocar daqui* pula pra ele (o som corta por um instante). Se o play veio do Reaper ou dos botões do show, o `Espaço` pausa em vez de parar. Precisa do MI Playback aberto e da interface web do Reaper, e a música tem que estar no setlist.
+- **Prévia:** o botão *Prévia* toca dali só a luz e o telão, sem o Reaper (e sem som). Abrindo pela aba Músicas com o Reaper parado, a luz já vai pro ponto em que você clica. A luz sai também pelo DMX. O Reaper tocando, o GO ou o Automático tiram a prévia do ar.
+- **Gravar:** com o Reaper ou a prévia tocando, cada cena, visual do telão, flash, strobo ou blackout que você tocar entra na batida mais próxima.
+- **Apagar:** `Delete` (ou *Apagar*) deixa um espaço vazio no lugar: sem luz, ou o visual da música no telão, até a próxima troca. *Limpar* faz isso com a parte inteira. Pra preencher, clica no espaço e escolhe outra cena, ou *Continuar a luz de antes*.
+- `←` `→` andam uma batida (com `Shift`, um compasso), `Delete` apaga, `⌘Z` desfaz, `⌘` + rolagem aproxima.
 
 **Mudança de compasso e de BPM:** vale a do Reaper, inclusive no meio da música e gradual. A luz é guardada em batidas e presa à parte: mudar o BPM, mover ou renomear o marker não desfaz nada. Marker apagado: a luz fica onde estava. Efeitos de 1 compasso ou mais contam o compasso de verdade (num 5/4, 5 batidas).
 
 Nos acentos programados, o master, o blackout e o flash da mão ganham sempre.
+
+**Quem manda no telão:** a troca da linha do tempo que vale naquele ponto. Antes da primeira, vale o visual da música (aba Letras). Escolher um preset na mão, no Mac ou no iPad, vale até a próxima troca. O vínculo *cena de luz → preset* (aba Visual) só age nas músicas sem nada na faixa Telão. A prévia não muda o visual do show: ao fechar, ele volta como estava.
 
 ## Efeitos
 
@@ -183,8 +275,9 @@ Pra operar a luz na mão, do palco ou da mesa: botão **Painel** na barra de cim
 
 | Tecla | O que faz |
 |---|---|
-| `1`–`9`, `0` | toca a cena (no Manual; com *Gravar* e o Reaper tocando, grava a cue) |
-| `Espaço` / `→` | GO: próxima cue da música |
+| `1`–`9`, `0` | toca a cena (editando, troca a luz do que está selecionado; com *Gravar* e o Reaper tocando, grava a cue) |
+| `Espaço` | play / pause do playback no Reaper (ou GO, com *Espaço: Cue*) |
+| `→` | GO: próxima cue da música |
 | `←` | cue anterior |
 | `F` (segurando) | flash |
 | `S` (segurando) | strobo |
@@ -203,9 +296,9 @@ Em **Ajustes → Controlador MIDI**: escolhe a ação (uma cena, GO, voltar, bla
 1. *Configuração de Áudio e MIDI → Estúdio MIDI → Driver IAC*: cria a porta **MI Show**.
 2. Reaper, *Preferences → MIDI Devices*: saída MI Show habilitada com *Send clock/SPP*; entrada MI Show desligada.
 
-A cena da cue **fica** quando o show é pausado; parado, entra a cena de *Entre as músicas*. O status e o liga/desliga ficam em **Ajustes → Reaper**.
+Parou ou pausou, a luz **apaga** (ou entra a cena escolhida em **Ajustes → No show → Quando o show para**); no play ela volta sozinha. O telão apaga junto, e volta no play ou quando você escolhe um visual. Dá pra manter os dois na pausa, no mesmo lugar. Antes do primeiro play o telão mostra o visual normal, e se a conexão com o Reaper cair tudo fica como estava. O status e o liga/desliga ficam em **Ajustes → Reaper**.
 
-**Pela interface web, de reserva.** Entra sozinha quando o MI Playback não está aberto (aqui pausa e parada são iguais). Ela também é quem manda o play e a posição a partir da aba Letras. *Preferences → Control/OSC/web → Add → Web browser interface*, porta 8080, sem senha (é a mesma configuração do MI Visual Studio, e os dois funcionam juntos). Cada música do show é uma **região** com o nome dela. As cues contam a partir do começo da região; se a primeira batida não cai bem no começo, ajusta o *Tempo 1* da música.
+**Pela interface web, de reserva.** Entra sozinha quando o MI Playback não está aberto (aqui pausa e parada são iguais). Ela também é quem manda o play e a posição a partir da aba Letras. *Preferences → Control/OSC/web → Add → Web browser interface*, porta 8080. Vale pôr usuário e senha (sem eles, quem estiver no mesmo Wi-Fi mexe no Reaper) e digitar os mesmos em **Ajustes → Reaper**; ficam só neste Mac, em `acesso-reaper.json` (é a mesma configuração do MI Visual Studio, e os dois funcionam juntos). Cada música do show é uma **região** com o nome dela. As cues contam a partir do começo da região; se a primeira batida não cai bem no começo, ajusta o *Tempo 1* da música.
 
 ## Interface DMX (Enttec Open DMX)
 

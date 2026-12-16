@@ -1084,3 +1084,7 @@ body.stage-mode #toast { left: 50%; }
 }
 .dica-linha { flex-basis: 100%; margin: 0; }
 #alt-caixa { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: 16px; }
+
+/* ---------- Dentro do app: quem troca entre Visual e Letras é a barra de menus dele ---------- */
+body.no-menu .marca, body.no-menu .abas [data-tab="letras"], body.no-menu.so-letras .abas { display: none; }
+body.no-menu .abas { padding-top: 14px; }

@@ -108,38 +108,6 @@ button { cursor: pointer; }
   overflow: hidden;
   z-index: 15;
 }
-.marca { display: flex; align-items: center; gap: 8px; padding: 22px 24px 14px; }
-.marca-selo { width: 48px; height: 48px; margin: -12px 0; }
-.marca-texto { line-height: 1.15; }
-.marca-nome { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; }
-
-.abas {
-  display: grid;
-  grid-template-columns: repeat(5, auto);
-  justify-content: space-between;
-  gap: 2px;
-  padding: 6px 16px 12px;
-  border-bottom: 1px solid var(--borda);
-}
-.tab-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: none;
-  background: transparent;
-  border-radius: 999px;
-  padding: 8px 9px;
-  font-size: 9.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--cinza-claro);
-  transition: color .15s, background .15s;
-}
-.tab-btn:hover { color: var(--diagnostico); }
-.tab-btn.active { background: var(--diagnostico); color: var(--funeral); }
-
 .tab-content {
   overflow-x: hidden;
   flex: 1;
@@ -728,11 +696,9 @@ button.item-lista:hover, .item-lista.clicavel:hover { border-color: var(--borda-
 
 @media (max-width: 1380px) {
   :root { --sidebar: 340px; }
-  .tab-btn .ic { display: none; }
   .master { width: 110px; }
 }
 @media (max-width: 1180px) {
-  .status-linha .status span { display: none; }
   .status-linha { gap: 8px; }
   #topbar .agora { max-width: 180px; }
   #btn-blackout, #btn-painel { font-size: 0; gap: 0; padding: 7px 9px; }
@@ -790,3 +756,26 @@ button.item-lista:hover, .item-lista.clicavel:hover { border-color: var(--borda-
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--borda); }
 .modal-corpo { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
 .modal-rodape { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--borda); }
+
+/* ---------- Torres: no preview e na Montagem do palco (aba Patch) ---------- */
+.palco-torres { flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1000px; max-height: 420px; margin: auto; display: flex; align-items: stretch; justify-content: space-around; gap: 20px; }
+.palco-torres > .palco-fila { justify-content: center; }
+.palco-lado { display: flex; gap: clamp(14px, 3vw, 40px); min-width: 0; }
+.palco-torre { display: flex; flex-direction: column; justify-content: center; gap: clamp(4px, 1.2vh, 12px); min-height: 0; }
+.palco-torre .refletor { flex: 0 1 auto; flex-direction: row; justify-content: center; min-height: 0; gap: 10px; }
+.palco-lado.dir .refletor { flex-direction: row-reverse; }
+.palco-torre .refletor small { font-size: 11px; color: var(--cinza-claro); }
+.palco-torre .barra { gap: 2px; padding: 3px; }
+.palco-torres.em-pe .refletor { flex: 1 1 0; }
+.palco-torres.em-pe .palco-torre .barra { flex-direction: column; height: 100%; width: clamp(20px, 4vh, 34px); }
+.palco-torres.em-pe .palco-torre .barra i { width: 100%; height: auto; flex: 1 1 0; min-height: 0; }
+.palco-torres:not(.em-pe) .refletor.vago { height: 24px; }
+
+.montagem { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 16px; padding: 18px 12px; background: var(--funeral); border: 1px solid var(--borda); border-radius: 14px; }
+.mp-torre { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.mp-lugar { width: 132px; height: 34px; padding: 4px 8px; border: 2px solid var(--borda-forte); border-radius: 8px; background: var(--funeral-3); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-lugar:hover { border-color: var(--cinza-claro); }
+.mp-lugar.sel { background: var(--diagnostico); color: var(--funeral); border-color: var(--diagnostico); }
+.mp-lugar.vago { background: transparent; border-style: dashed; color: var(--cinza-claro); font-weight: 500; }
+.montagem.em-pe .mp-lugar { width: 86px; height: 92px; white-space: normal; }
+.mp-plateia { text-align: center; }

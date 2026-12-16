@@ -45,6 +45,7 @@ test('visual integrado: migração, relógio único, cenas vinculadas, persistê
     const dados = await pedir('/api/dados');
     const cena = dados.cenas[0].id;
     await pedir('/visual/api/estado', { config: { scene: 1, syncBpm: true }, vinculos: { [cena]: 'p1' } });
+    await new Promise(r => setTimeout(r, 200)); // o motor já viu o Reaper tocando (o play solta a cena na mão)
     await pedir('/api/acao', { tipo: 'cena', id: cena });
     // Um quadro do motor processa a cena e publica o vínculo.
     await new Promise(r => setTimeout(r, 150));
