@@ -9,6 +9,7 @@ import { apagarNaParte, apagarTroca, ehVago, iguais, irmaos, limparParte, mover,
 import * as T from './linha-telao.js';
 import { limparVisual } from './telao.js';
 import { comandoShow, podeControlar, semControle, uidDa } from './reaper.js';
+import { montarEditorDeCena } from './aba-cenas.js';
 
 const raiz = document.getElementById('linha');
 const ZOOM_MAX = 60; // px por semínima
@@ -106,6 +107,7 @@ export function fecharLinha() {
   aberta = null;
   vs = null;
   sel = null;
+  fecharCena();
   document.body.classList.remove('linha-aberta', 'show-editando');
   raiz.hidden = true;
   raiz.innerHTML = '';
@@ -314,7 +316,7 @@ export function render() {
       <div class="lt-rolo"><div class="lt-dentro">
         <div class="lt-faixa lt-regua" data-faixa="regua"></div>
         <div class="lt-faixa lt-partes" data-faixa="partes"></div>
-        <div class="lt-faixa lt-luz" data-faixa="luz" title="Clique duplo: trocar a luz nesse ponto"></div>
+        <div class="lt-faixa lt-luz" data-faixa="luz" title="Clique duplo numa cena: editar a cena · no vazio: pôr luz"></div>
         <div class="lt-faixa lt-luz lt-telao" data-faixa="telao" title="Clique duplo: trocar o telão nesse ponto"></div>
         <div class="lt-faixa lt-acentos" data-faixa="acentos" title="Clique: põe o acento escolhido ao lado"></div>
         <div class="lt-faixa lt-letra" data-faixa="letra" title="Clique: abrir a letra dessa música"></div>
@@ -583,16 +585,16 @@ raiz.addEventListener('pointerdown', e => {
 // Abrir a edição empurra a linha do tempo pra cima: o segundo clique de um clique duplo cairia noutra
 // coisa (até num botão de cena). Ele vale pro lugar do primeiro.
 const naMao = () => document.body.classList.contains('na-mao');
-let abriu = null; // { x, y, t, faixa, qn }
+let abriu = null; // { x, y, t, faixa, qn, cru }
 for (const tipo of ['pointerdown', 'click']) {
   document.addEventListener(tipo, e => {
     if (!abriu || performance.now() - abriu.t > 500 || Math.hypot(e.clientX - abriu.x, e.clientY - abriu.y) > 8) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (tipo === 'pointerdown') return;
-    const { faixa, qn } = abriu;
+    const { faixa, qn, cru } = abriu;
     abriu = null;
-    if (faixa === 'luz') trocarEm(qn);
+    if (faixa === 'luz') duploNaLuz(cru, qn);
     else if (faixa === 'telao') trocarTelaoEm(qn);
   }, true);
 }
@@ -606,7 +608,7 @@ raiz.addEventListener('click', e => {
   if (estado.vivo?.gravando) { toast('Gravando: desliga o Gravar pra editar'); return; }
   const mapa = mapaAtual();
   const qn = Math.max(0, Math.min(mapa.qn - 0.25, qnDoMouse(e)));
-  if (!sel && !naMao() && ['partes', 'luz', 'telao', 'acentos'].includes(faixa)) abriu = { x: e.clientX, y: e.clientY, t: performance.now(), faixa, qn: ima(qn, e) };
+  if (!sel && !naMao() && ['partes', 'luz', 'telao', 'acentos'].includes(faixa)) abriu = { x: e.clientX, y: e.clientY, t: performance.now(), faixa, qn: ima(qn, e), cru: qn };
   if (faixa === 'regua') { if (sel) sel = { tipo: 'parte', i: mapa.parteEm(qn).i }; irPara(ima(qn, e)); desenhar(); return; }
   if (faixa === 'partes') {
     const p = mapa.partes[Number(e.target.closest('[data-parte]')?.dataset.parte)] || mapa.parteEm(qn);
@@ -618,7 +620,7 @@ raiz.addEventListener('click', e => {
   if (faixa === 'letra') { document.dispatchEvent(new CustomEvent('abrir-letra', { detail: musica().regiao })); return; }
   if (faixa === 'luz' || faixa === 'telao') {
     // Segundo clique (o evento dblclick se perde, porque o primeiro já redesenhou a faixa)
-    if (e.detail === 2) { if (faixa === 'luz') trocarEm(ima(qn, e)); else trocarTelaoEm(ima(qn, e)); return; }
+    if (e.detail === 2) { if (faixa === 'luz') duploNaLuz(qn, ima(qn, e)); else trocarTelaoEm(ima(qn, e)); return; }
     const lista = faixa === 'luz' ? 'cues' : 'telao';
     const bloco = e.target.closest('[data-cue], [data-telao]');
     // O que começa junto com a parte: o que se escolhe é a parte
@@ -638,6 +640,76 @@ raiz.addEventListener('click', e => {
     irPara(onde);
   }
 });
+
+// ---------- Editar a cena (clique duplo num bloco de luz) ----------
+const caixaCena = document.createElement('div');
+caixaCena.className = 'modal-backdrop modal-cena';
+caixaCena.innerHTML = `
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mc-titulo">
+    <div class="modal-head">
+      <div class="mc-cabeca"><span class="rotulo" id="mc-onde"></span><strong id="mc-titulo">Editar a cena</strong></div>
+      <button class="btn fantasma sm icone-so" data-mc="fechar" title="Fechar (Esc)" aria-label="Fechar">${icone('x', 14)}</button>
+    </div>
+    <div class="modal-corpo" id="mc-corpo"></div>
+    <div class="modal-rodape"><span class="dica cresce">A prévia no palco mostra cada mudança.</span><button class="btn primario sm" data-mc="fechar">Pronto</button></div>
+  </div>`;
+document.body.append(caixaCena);
+let cueDoModal = null;
+const cenaAberta = () => caixaCena.classList.contains('active');
+const editorCena = montarEditorDeCena(caixaCena.querySelector('#mc-corpo'), {
+  aoFechar: () => fecharCena(),
+  // "Cópia só pra esse trecho": a cue (e as das partes iguais, se valer pra elas) passa a usar a cópia
+  aoCopiar: copia => {
+    const item = aberta && cueDoModal && musica().cues.find(q => q.id === cueDoModal);
+    if (!item) return '';
+    editar(m => mudar(m, 'cues', item, { cena: copia.id }, juntas));
+    const n = musica().cues.filter(q => q.cena === copia.id).length;
+    return n > 1 ? `Cópia criada: vale nos ${n} trechos iguais a ${mapaAtual().parteEm(item.qn).nome}` : 'Cópia criada: só esse trecho usa ela';
+  }
+});
+
+/** Clique duplo na faixa da luz: numa cena, abre ela pra editar; no vazio, põe luz ali. */
+function duploNaLuz(qn, onde = qn) {
+  const m = musica();
+  const cue = [...m.cues].reverse().find(q => q.qn <= qn + 0.05);
+  if (!cue || cue.cena === null || !cenaPorId(cue.cena)) { trocarEm(onde); return; }
+  abrirCena(cue, qn);
+}
+
+function abrirCena(cue, qn) {
+  const mapa = mapaAtual();
+  cueDoModal = cue.id;
+  sel = { tipo: 'cues', id: cue.id };
+  previaAoClicar = true; // a luz desse ponto vai pro palco, pra ver cada ajuste
+  irPara(Math.max(cue.qn, Math.min(qn, mapa.qn - 0.01)));
+  desenhar();
+  caixaCena.querySelector('#mc-onde').textContent = `Luz · ${mapa.parteEm(cue.qn).nome} · compasso ${textoCompasso(mapa, cue.qn)}`;
+  caixaCena.classList.add('active');
+  editorCena.abrir(cue.cena);
+  caixaCena.querySelector('.modal-corpo').scrollTop = 0;
+}
+
+function fecharCena() {
+  if (!cenaAberta()) return;
+  caixaCena.classList.remove('active');
+  caixaCena.querySelector('#mc-corpo').innerHTML = '';
+  cueDoModal = null;
+}
+
+caixaCena.addEventListener('click', e => {
+  if (e.target === caixaCena || e.target.closest('[data-mc="fechar"]')) fecharCena();
+});
+// Com o modal aberto as teclas são dele: nada de trocar cena com 1–0 nem apagar a cue com Delete
+window.addEventListener('keydown', e => {
+  if (!cenaAberta()) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fecharCena(); return; }
+  if (e.key === ' ' && !digitando()) return; // o Espaço continua tocando/parando a prévia
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') return;
+  e.stopImmediatePropagation();
+}, true);
+// A cor e o nome da cena aparecem na hora nos blocos
+ouvir('mudou-cenas', () => { if (aberta) desenhar(); });
+ouvir('dados', () => { if (cenaAberta() && !digitando()) editorCena.render(); });
 
 /** Começa outra luz em qn: entra a cena seguinte da lista, já selecionada pra escolher. */
 function trocarEm(qn) {

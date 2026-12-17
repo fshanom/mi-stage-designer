@@ -6,8 +6,6 @@ import {
   refletoresDoAlvo
 } from './comum.js';
 
-const painel = document.getElementById('painel-cenas');
-let editando = null;
 const slotSel = new Map(); // `${cenaId}:${camada}` → slot escolhido ('corA', 'corB', 'cores.2'…)
 
 const ESPACIAIS = new Set(['respirar', 'pulso', 'perseguir', 'encher', 'alternar', 'onda', 'ciclo', 'gradiente', 'sorteio', 'arcoiris', 'faiscas', 'tremular', 'relampago']);
@@ -218,359 +216,403 @@ function htmlPaleta() {
     </section>`;
 }
 
-function renderLista() {
-  const lista = estado.dados.cenas;
-  painel.innerHTML = `
-    <button class="btn primario" data-a="nova">${icone('plus', 14)} Nova cena</button>
-    <div class="stack">
-      ${lista.map((c, i) => `
-        <div class="item-lista clicavel" data-editar="${esc(c.id)}">
-          <span class="bolinha" style="background:${corDaCena(c)}"></span>
-          <span class="item-nome">${i < 10 ? `<span class="mudo">${(i + 1) % 10} ·</span> ` : ''}${esc(c.nome)}
-            <small>${c.camadas.length ? c.camadas.map(x => `${grupoNome(x.alvo)}: ${EFEITOS[x.efeito]?.nome}`).join(' · ') : 'Tudo apagado'}</small>
-          </span>
-          <span class="acoes">
-            <button class="btn" data-a="subir" data-id="${esc(c.id)}" title="Subir" ${i === 0 ? 'disabled' : ''}>${icone('chevron-up', 14)}</button>
-            <button class="btn" data-a="descer" data-id="${esc(c.id)}" title="Descer" ${i === lista.length - 1 ? 'disabled' : ''}>${icone('chevron-down', 14)}</button>
-          </span>
-        </div>`).join('') || '<div class="vazio">Nenhuma cena.</div>'}
-    </div>
-    <p class="dica">A ordem aqui é a ordem dos botões no palco: as 10 primeiras ganham as teclas <code>1</code> a <code>0</code>.</p>
-    ${htmlPaleta()}`;
-}
+/**
+ * O editor de cenas dentro de um elemento: na aba Cenas (lista + editor) ou num modal (só o editor de uma cena).
+ * No modal: aoFechar() quando a cena some; aoCopiar(copia) em vez de Duplicar, pra usar a cópia só ali.
+ */
+function montar(painel, op = {}) {
+  const modal = Boolean(op.modal);
+  let editando = null;
 
-// ---------- Editor ----------
-function renderEditor(cena) {
-  const noAr = estado.vivo?.cena === cena.id;
-  painel.innerHTML = `
-    <button class="btn fantasma sm voltar" data-a="voltar">${icone('arrow-left', 14)} Todas as cenas</button>
-
-    <section class="card">
-      <input class="campo campo-titulo" data-c="nome" value="${esc(cena.nome)}" maxlength="40" aria-label="Nome da cena" />
-      ${slider('Fade de entrada', 'fade', 'cena', cena.fade, 0, 10, 0.1, FORMATOS.fade)}
-      <div class="row quebra">
-        <button class="btn ${noAr ? 'ligado' : 'primario'} sm" data-a="tocar" id="cena-tocar">${icone('play', 13)} ${noAr ? 'No ar' : 'Tocar agora'}</button>
-        <button class="btn secundario sm" data-a="duplicar">${icone('copy', 13)} Duplicar</button>
-        <button class="btn perigo sm" data-a="apagar">${icone('trash', 13)} Apagar</button>
+  function renderLista() {
+    const lista = estado.dados.cenas;
+    painel.innerHTML = `
+      <button class="btn primario" data-a="nova">${icone('plus', 14)} Nova cena</button>
+      <div class="stack">
+        ${lista.map((c, i) => `
+          <div class="item-lista clicavel" data-editar="${esc(c.id)}">
+            <span class="bolinha" style="background:${corDaCena(c)}"></span>
+            <span class="item-nome">${i < 10 ? `<span class="mudo">${(i + 1) % 10} ·</span> ` : ''}${esc(c.nome)}
+              <small>${c.camadas.length ? c.camadas.map(x => `${grupoNome(x.alvo)}: ${EFEITOS[x.efeito]?.nome}`).join(' · ') : 'Tudo apagado'}</small>
+            </span>
+            <span class="acoes">
+              <button class="btn" data-a="subir" data-id="${esc(c.id)}" title="Subir" ${i === 0 ? 'disabled' : ''}>${icone('chevron-up', 14)}</button>
+              <button class="btn" data-a="descer" data-id="${esc(c.id)}" title="Descer" ${i === lista.length - 1 ? 'disabled' : ''}>${icone('chevron-down', 14)}</button>
+            </span>
+          </div>`).join('') || '<div class="vazio">Nenhuma cena.</div>'}
       </div>
-      <p class="dica">Com a cena no ar, cada mudança aparece na hora no palco (e na luz de verdade).</p>
-    </section>
-
-    ${cena.camadas.map((_, i) => htmlCamada(cena, i)).join('')}
-    ${!cena.camadas.length ? '<div class="vazio">Sem camadas: essa cena apaga tudo.</div>' : ''}
-
-    <button class="btn secundario" data-a="camada-nova">${icone('plus', 14)} Camada</button>
-    <p class="dica">Cada camada acende um grupo com um efeito. Quando duas pegam o mesmo refletor, ganha a de baixo.</p>`;
-}
-
-export function render() {
-  const cena = editando && cenaPorId(editando);
-  if (cena) renderEditor(cena);
-  else { editando = null; renderLista(); }
-}
-
-/** Atualiza o seletor de uma camada sem redesenhar (pra não tirar o foco do campo de código). */
-function refletirCor(i, hex, manterCampo) {
-  const caixa = painel.querySelector(`[data-camada="${i}"]`);
-  if (!caixa) return;
-  caixa.querySelector('.slot.active i')?.style.setProperty('background', hex);
-  caixa.querySelectorAll('.seletor-cor .swatches-escolha .swatch').forEach(s => s.classList.toggle('active', s.dataset.hex === hex));
-  const atual = caixa.querySelector('.swatch.atual');
-  if (atual) atual.style.background = hex;
-  const picker = caixa.querySelector('input[type="color"][data-c="cor"]');
-  if (picker && picker.value !== hex) picker.value = hex;
-  const campo = caixa.querySelector('input[data-c="hex"]');
-  if (campo && !manterCampo) { campo.value = hex; campo.classList.remove('invalido'); }
-  const luz = caixa.querySelector('.na-luz i');
-  if (luz) luz.style.background = hexNaLuz(hex);
-}
-
-function aplicarCor(cena, i, hex, manterCampo = false) {
-  const c = cena.camadas[i];
-  const atual = slotAtual(cena, i);
-  if (!c || !atual) return;
-  gravarSlot(c, atual.slot, hex);
-  refletirCor(i, hex, manterCampo);
-  mudou();
-}
-
-/** Troca uma cor em todas as cenas (quando muda na paleta). Devolve quantas trocou. */
-function substituirNasCenas(de, para) {
-  let n = 0;
-  for (const cena of estado.dados.cenas) {
-    for (const c of cena.camadas) {
-      if (c.corA === de) { c.corA = para; n++; }
-      if (c.corB === de) { c.corB = para; n++; }
-      c.cores = c.cores.map(h => (h === de ? (n++, para) : h));
-    }
-  }
-  return n;
-}
-
-// ---------- Eventos ----------
-painel.addEventListener('focusin', e => {
-  // Lembra a cor da paleta antes de mexer, pra trocar nas cenas no fim
-  const linha = e.target.closest('[data-cor-id]');
-  if (linha && !linha.dataset.antes) linha.dataset.antes = minhasCores().find(x => x.id === linha.dataset.corId)?.hex || '';
-});
-
-painel.addEventListener('input', e => {
-  const el = e.target;
-
-  // Paleta
-  const linha = el.closest('[data-cor-id]');
-  if (linha) {
-    const cor = minhasCores().find(x => x.id === linha.dataset.corId);
-    if (!cor) return;
-    if (!linha.dataset.antes) linha.dataset.antes = cor.hex;
-    if (el.dataset.p === 'nome') { cor.nome = el.value; salvar('cores'); return; }
-    const hex = el.dataset.p === 'picker' ? el.value : lerCor(el.value);
-    el.classList.toggle('invalido', !hex);
-    if (!hex) return;
-    cor.hex = hex;
-    linha.querySelector('.swatch').style.background = hex;
-    linha.querySelector('.na-luz i').style.background = hexNaLuz(hex);
-    if (el.dataset.p === 'picker') linha.querySelector('[data-p="hex"]').value = hex;
-    else linha.querySelector('[data-p="picker"]').value = hex;
-    salvar('cores');
-    return;
+      <p class="dica">A ordem aqui é a ordem dos botões no palco: as 10 primeiras ganham as teclas <code>1</code> a <code>0</code>.</p>
+      ${htmlPaleta()}`;
   }
 
-  const ctl = el.closest('[data-c]');
-  if (!ctl) return;
-  const cena = cenaPorId(editando);
-  if (!cena) return;
-  const campo = ctl.dataset.c;
-  const i = Number(ctl.dataset.i);
+  // ---------- Editor ----------
+  function renderEditor(cena) {
+    const noAr = estado.vivo?.cena === cena.id;
+    const usos = estado.dados.musicas.filter(m => m.cues.some(q => q.cena === cena.id));
+    const nCues = usos.reduce((n, m) => n + m.cues.filter(q => q.cena === cena.id).length, 0);
+    painel.innerHTML = modal ? `
+      <section class="card">
+        <input class="campo campo-titulo" data-c="nome" value="${esc(cena.nome)}" maxlength="40" aria-label="Nome da cena" />
+        ${slider('Fade de entrada', 'fade', 'cena', cena.fade, 0, 10, 0.1, FORMATOS.fade)}
+        ${nCues > 1 ? `<p class="dica">Essa cena está em ${nCues} trechos${usos.length > 1 ? ` de ${usos.length} músicas` : ''}: mudar aqui muda em todos. Pra mexer só nesse, faz uma cópia.</p>` : ''}
+        <div class="row quebra">
+          <button class="btn secundario sm" data-a="copiar-aqui" title="Cria uma cópia dessa cena e põe ela só nesse trecho (e nas partes iguais, se estiver marcado)">${icone('copy', 13)} Cópia só pra esse trecho</button>
+        </div>
+      </section>
 
-  if (campo === 'cor') { aplicarCor(cena, i, ctl.value); return; }
-  if (campo === 'hex') {
-    const hex = lerCor(ctl.value);
-    ctl.classList.toggle('invalido', !hex);
-    if (hex) aplicarCor(cena, i, hex, true);
-    return;
+      ${cena.camadas.map((_, i) => htmlCamada(cena, i)).join('')}
+      ${!cena.camadas.length ? '<div class="vazio">Sem camadas: essa cena apaga tudo.</div>' : ''}
+
+      <button class="btn secundario" data-a="camada-nova">${icone('plus', 14)} Camada</button>` : `
+      <button class="btn fantasma sm voltar" data-a="voltar">${icone('arrow-left', 14)} Todas as cenas</button>
+
+      <section class="card">
+        <input class="campo campo-titulo" data-c="nome" value="${esc(cena.nome)}" maxlength="40" aria-label="Nome da cena" />
+        ${slider('Fade de entrada', 'fade', 'cena', cena.fade, 0, 10, 0.1, FORMATOS.fade)}
+        <div class="row quebra">
+          <button class="btn ${noAr ? 'ligado' : 'primario'} sm" data-a="tocar" id="cena-tocar">${icone('play', 13)} ${noAr ? 'No ar' : 'Tocar agora'}</button>
+          <button class="btn secundario sm" data-a="duplicar">${icone('copy', 13)} Duplicar</button>
+          <button class="btn perigo sm" data-a="apagar">${icone('trash', 13)} Apagar</button>
+        </div>
+        <p class="dica">Com a cena no ar, cada mudança aparece na hora no palco (e na luz de verdade).</p>
+      </section>
+
+      ${cena.camadas.map((_, i) => htmlCamada(cena, i)).join('')}
+      ${!cena.camadas.length ? '<div class="vazio">Sem camadas: essa cena apaga tudo.</div>' : ''}
+
+      <button class="btn secundario" data-a="camada-nova">${icone('plus', 14)} Camada</button>
+      <p class="dica">Cada camada acende um grupo com um efeito. Quando duas pegam o mesmo refletor, ganha a de baixo.</p>`;
   }
 
-  const v = ctl.dataset.n !== undefined ? Number(ctl.value) : ctl.value;
-  if (campo === 'nome') cena.nome = v;
-  else if (campo === 'fade') cena.fade = v;
-  else {
-    const camada = cena.camadas[i];
-    if (!camada) return;
-    camada[campo] = v;
-    if (campo === 'alvo') {
-      mudou();
-      render(); // o botão de separar depende de quantos refletores o alvo tem
-      return;
-    }
+  function render() {
+    const cena = editando && cenaPorId(editando);
+    if (cena) renderEditor(cena);
+    else if (modal) { editando = null; op.aoFechar?.(); }
+    else { editando = null; renderLista(); }
   }
-  const rot = painel.querySelector(`[data-valor="${campo}-${ctl.dataset.i}"]`);
-  if (rot) rot.textContent = (FORMATOS[campo] || String)(v);
-  mudou();
-});
 
-painel.addEventListener('change', e => {
-  const el = e.target;
-  // Código digitado inválido: volta pro que está valendo
-  if (el.dataset.c === 'hex' && el.classList.contains('invalido')) {
-    const cena = cenaPorId(editando);
-    const atual = cena && slotAtual(cena, Number(el.dataset.i));
-    if (atual) { el.value = atual.hex; el.classList.remove('invalido'); }
-    return;
+  /** Atualiza o seletor de uma camada sem redesenhar (pra não tirar o foco do campo de código). */
+  function refletirCor(i, hex, manterCampo) {
+    const caixa = painel.querySelector(`[data-camada="${i}"]`);
+    if (!caixa) return;
+    caixa.querySelector('.slot.active i')?.style.setProperty('background', hex);
+    caixa.querySelectorAll('.seletor-cor .swatches-escolha .swatch').forEach(s => s.classList.toggle('active', s.dataset.hex === hex));
+    const atual = caixa.querySelector('.swatch.atual');
+    if (atual) atual.style.background = hex;
+    const picker = caixa.querySelector('input[type="color"][data-c="cor"]');
+    if (picker && picker.value !== hex) picker.value = hex;
+    const campo = caixa.querySelector('input[data-c="hex"]');
+    if (campo && !manterCampo) { campo.value = hex; campo.classList.remove('invalido'); }
+    const luz = caixa.querySelector('.na-luz i');
+    if (luz) luz.style.background = hexNaLuz(hex);
   }
-  if (el.dataset.c === 'hex' && !el.classList.contains('invalido')) {
-    el.value = lerCor(el.value) || el.value; // mostra normalizado (#rrggbb)
-    return;
+
+  function aplicarCor(cena, i, hex, manterCampo = false) {
+    const c = cena.camadas[i];
+    const atual = slotAtual(cena, i);
+    if (!c || !atual) return;
+    gravarSlot(c, atual.slot, hex);
+    refletirCor(i, hex, manterCampo);
+    mudou();
   }
-  // Paleta: ao terminar de mexer numa cor, troca nas cenas que usavam a antiga
-  const linha = el.closest('[data-cor-id]');
-  if (linha && (el.dataset.p === 'hex' || el.dataset.p === 'picker')) {
-    const cor = minhasCores().find(x => x.id === linha.dataset.corId);
-    if (el.classList.contains('invalido')) { el.value = cor?.hex || ''; el.classList.remove('invalido'); return; }
-    if (el.dataset.p === 'hex' && cor) el.value = cor.hex;
-    const antes = linha.dataset.antes;
-    delete linha.dataset.antes;
-    if (cor && antes && antes !== cor.hex) {
-      const n = substituirNasCenas(antes, cor.hex);
-      if (n) {
-        mudou();
-        toast(`Cor trocada em ${n} lugar${n === 1 ? '' : 'es'} nas cenas`);
+
+  /** Troca uma cor em todas as cenas (quando muda na paleta). Devolve quantas trocou. */
+  function substituirNasCenas(de, para) {
+    let n = 0;
+    for (const cena of estado.dados.cenas) {
+      for (const c of cena.camadas) {
+        if (c.corA === de) { c.corA = para; n++; }
+        if (c.corB === de) { c.corB = para; n++; }
+        c.cores = c.cores.map(h => (h === de ? (n++, para) : h));
       }
     }
+    return n;
   }
-});
 
-painel.addEventListener('click', e => {
-  const editar = e.target.closest('[data-editar]');
-  const b = e.target.closest('[data-a]');
-  if (!b && editar) {
-    editando = editar.dataset.editar;
-    render();
-    painel.parentElement.scrollTop = 0;
-    return;
-  }
-  if (!b || b.disabled) return;
-  const lista = estado.dados.cenas;
-  const cena = cenaPorId(editando);
-  const i = Number(b.dataset.i);
+  // ---------- Eventos ----------
+  painel.addEventListener('focusin', e => {
+    // Lembra a cor da paleta antes de mexer, pra trocar nas cenas no fim
+    const linha = e.target.closest('[data-cor-id]');
+    if (linha && !linha.dataset.antes) linha.dataset.antes = minhasCores().find(x => x.id === linha.dataset.corId)?.hex || '';
+  });
 
-  switch (b.dataset.a) {
-    case 'nova': {
-      const nova = { id: novoId(), nome: `Cena ${lista.length + 1}`, fade: 1, camadas: [camadaPadrao()] };
-      lista.push(nova);
-      editando = nova.id;
-      mudou();
-      render();
-      return;
-    }
-    case 'subir':
-    case 'descer': {
-      e.stopPropagation();
-      const idx = lista.findIndex(c => c.id === b.dataset.id);
-      const para = idx + (b.dataset.a === 'subir' ? -1 : 1);
-      if (idx < 0 || para < 0 || para >= lista.length) return;
-      [lista[idx], lista[para]] = [lista[para], lista[idx]];
-      mudou();
-      render();
-      return;
-    }
-    case 'voltar':
-      editando = null;
-      render();
-      return;
-    case 'paleta-nova': {
-      if (!estado.dados.cores) estado.dados.cores = [];
-      estado.dados.cores.push({ id: novoId(), nome: `Cor ${estado.dados.cores.length + 1}`, hex: '#e0ad47' });
-      salvar('cores');
-      render();
-      painel.querySelector('.linha-cor:last-of-type [data-p="nome"]')?.select();
-      return;
-    }
-    case 'paleta-tirar':
-      estado.dados.cores = minhasCores().filter(c => c.id !== b.dataset.id);
-      salvar('cores');
-      render();
-      return;
-  }
-  if (!cena) return;
-  const camada = cena.camadas[i];
+  painel.addEventListener('input', e => {
+    const el = e.target;
 
-  switch (b.dataset.a) {
-    case 'tocar':
-      acao('cena', { id: cena.id });
-      return;
-    case 'duplicar': {
-      const copia = { ...structuredClone(cena), id: novoId(), nome: `${cena.nome} (cópia)`.slice(0, 40) };
-      lista.splice(lista.indexOf(cena) + 1, 0, copia);
-      editando = copia.id;
-      mudou();
-      render();
-      toast('Cena duplicada');
-      return;
-    }
-    case 'apagar': {
-      const usos = estado.dados.musicas.reduce((n, m) => n + m.cues.filter(q => q.cena === cena.id).length, 0);
-      const aviso = usos ? `\n\nEla está em ${usos} cue${usos === 1 ? '' : 's'}, que também vão sumir.` : '';
-      if (!confirm(`Apagar a cena "${cena.nome}"?${aviso}`)) return;
-      lista.splice(lista.indexOf(cena), 1);
-      if (usos) {
-        estado.dados.musicas.forEach(m => { m.cues = m.cues.filter(q => q.cena !== cena.id); });
-        salvar('musicas');
-      }
-      editando = null;
-      mudou();
-      render();
-      return;
-    }
-    case 'cor':
-      aplicarCor(cena, i, b.dataset.hex);
-      return;
-    case 'slot':
-      slotSel.set(`${cena.id}:${i}`, b.dataset.slot);
-      render();
-      return;
-    case 'cor-mais': {
-      if (camada.cores.length >= MAX_CORES) return;
-      camada.cores.push(slotAtual(cena, i)?.hex || camada.cores[camada.cores.length - 1]);
-      slotSel.set(`${cena.id}:${i}`, `cores.${camada.cores.length - 1}`);
-      break;
-    }
-    case 'cor-tirar': {
-      const atual = slotAtual(cena, i);
-      if (!atual?.slot.startsWith('cores.') || camada.cores.length <= 2) return;
-      const k = Number(atual.slot.slice(6));
-      camada.cores.splice(k, 1);
-      slotSel.set(`${cena.id}:${i}`, `cores.${Math.max(0, k - 1)}`);
-      break;
-    }
-    case 'cor-mover': {
-      const atual = slotAtual(cena, i);
-      if (!atual?.slot.startsWith('cores.')) return;
-      const k = Number(atual.slot.slice(6));
-      const para = k + Number(b.dataset.v);
-      if (para < 0 || para >= camada.cores.length) return;
-      [camada.cores[k], camada.cores[para]] = [camada.cores[para], camada.cores[k]];
-      slotSel.set(`${cena.id}:${i}`, `cores.${para}`);
-      break;
-    }
-    case 'guardar-cor': {
-      const hex = slotAtual(cena, i)?.hex;
+    // Paleta
+    const linha = el.closest('[data-cor-id]');
+    if (linha) {
+      const cor = minhasCores().find(x => x.id === linha.dataset.corId);
+      if (!cor) return;
+      if (!linha.dataset.antes) linha.dataset.antes = cor.hex;
+      if (el.dataset.p === 'nome') { cor.nome = el.value; salvar('cores'); return; }
+      const hex = el.dataset.p === 'picker' ? el.value : lerCor(el.value);
+      el.classList.toggle('invalido', !hex);
       if (!hex) return;
-      if (!estado.dados.cores) estado.dados.cores = [];
-      const ja = estado.dados.cores.find(c => c.hex === hex) || [...CORES_LUZ, ...CORES_PALCO].find(c => c.hex === hex);
-      if (ja) { toast(`Essa cor já está na paleta: ${ja.nome}`); return; }
-      estado.dados.cores.push({ id: novoId(), nome: `Cor ${estado.dados.cores.length + 1}`, hex });
+      cor.hex = hex;
+      linha.querySelector('.swatch').style.background = hex;
+      linha.querySelector('.na-luz i').style.background = hexNaLuz(hex);
+      if (el.dataset.p === 'picker') linha.querySelector('[data-p="hex"]').value = hex;
+      else linha.querySelector('[data-p="picker"]').value = hex;
       salvar('cores');
-      toast('Guardada em Suas cores. Dá pra dar um nome na lista de cenas.');
-      render();
       return;
     }
-    case 'camada-nova':
-      cena.camadas.push(camadaPadrao());
-      break;
-    case 'separar': {
-      const fxs = refletoresDoAlvo(camada.alvo, estado.dados.patch.fixtures);
-      if (fxs.length < 2) return;
-      cena.camadas.splice(i, 1, ...fxs.map(f => ({ ...structuredClone(camada), alvo: `fx:${f.id}` })));
-      for (const k of [...slotSel.keys()]) if (k.startsWith(`${cena.id}:`)) slotSel.delete(k);
-      toast(`Separada em ${fxs.length} camadas: ${fxs.map(f => f.nome).join(', ')}`);
-      break;
-    }
-    case 'camada-apagar':
-      cena.camadas.splice(i, 1);
-      break;
-    case 'camada-subir':
-    case 'camada-descer': {
-      const para = i + (b.dataset.a === 'camada-subir' ? -1 : 1);
-      if (para < 0 || para >= cena.camadas.length) return;
-      [cena.camadas[i], cena.camadas[para]] = [cena.camadas[para], cena.camadas[i]];
-      break;
-    }
-    case 'efeito': {
-      camada.efeito = b.dataset.v;
-      // "Parado" só existe em alguns efeitos
-      if (camada.ritmo <= 0 && !EFEITOS[camada.efeito].campos.includes('parado')) camada.ritmo = 1;
-      slotSel.delete(`${cena.id}:${i}`);
-      break;
-    }
-    case 'opcao': {
-      const campo = b.dataset.campo;
-      camada[campo] = campo === 'ritmo' ? Number(b.dataset.v) : b.dataset.v;
-      break;
-    }
-    default:
-      return;
-  }
-  mudou();
-  render();
-});
 
-export function aoVivo(v) {
-  const bt = document.getElementById('cena-tocar');
-  if (!bt) return;
-  const noAr = v.cena === editando;
-  if (bt.classList.contains('ligado') === noAr) return;
-  bt.classList.toggle('ligado', noAr);
-  bt.classList.toggle('primario', !noAr);
-  bt.innerHTML = `${icone('play', 13)} ${noAr ? 'No ar' : 'Tocar agora'}`;
+    const ctl = el.closest('[data-c]');
+    if (!ctl) return;
+    const cena = cenaPorId(editando);
+    if (!cena) return;
+    const campo = ctl.dataset.c;
+    const i = Number(ctl.dataset.i);
+
+    if (campo === 'cor') { aplicarCor(cena, i, ctl.value); return; }
+    if (campo === 'hex') {
+      const hex = lerCor(ctl.value);
+      ctl.classList.toggle('invalido', !hex);
+      if (hex) aplicarCor(cena, i, hex, true);
+      return;
+    }
+
+    const v = ctl.dataset.n !== undefined ? Number(ctl.value) : ctl.value;
+    if (campo === 'nome') cena.nome = v;
+    else if (campo === 'fade') cena.fade = v;
+    else {
+      const camada = cena.camadas[i];
+      if (!camada) return;
+      camada[campo] = v;
+      if (campo === 'alvo') {
+        mudou();
+        render(); // o botão de separar depende de quantos refletores o alvo tem
+        return;
+      }
+    }
+    const rot = painel.querySelector(`[data-valor="${campo}-${ctl.dataset.i}"]`);
+    if (rot) rot.textContent = (FORMATOS[campo] || String)(v);
+    mudou();
+  });
+
+  painel.addEventListener('change', e => {
+    const el = e.target;
+    // Código digitado inválido: volta pro que está valendo
+    if (el.dataset.c === 'hex' && el.classList.contains('invalido')) {
+      const cena = cenaPorId(editando);
+      const atual = cena && slotAtual(cena, Number(el.dataset.i));
+      if (atual) { el.value = atual.hex; el.classList.remove('invalido'); }
+      return;
+    }
+    if (el.dataset.c === 'hex' && !el.classList.contains('invalido')) {
+      el.value = lerCor(el.value) || el.value; // mostra normalizado (#rrggbb)
+      return;
+    }
+    // Paleta: ao terminar de mexer numa cor, troca nas cenas que usavam a antiga
+    const linha = el.closest('[data-cor-id]');
+    if (linha && (el.dataset.p === 'hex' || el.dataset.p === 'picker')) {
+      const cor = minhasCores().find(x => x.id === linha.dataset.corId);
+      if (el.classList.contains('invalido')) { el.value = cor?.hex || ''; el.classList.remove('invalido'); return; }
+      if (el.dataset.p === 'hex' && cor) el.value = cor.hex;
+      const antes = linha.dataset.antes;
+      delete linha.dataset.antes;
+      if (cor && antes && antes !== cor.hex) {
+        const n = substituirNasCenas(antes, cor.hex);
+        if (n) {
+          mudou();
+          toast(`Cor trocada em ${n} lugar${n === 1 ? '' : 'es'} nas cenas`);
+        }
+      }
+    }
+  });
+
+  painel.addEventListener('click', e => {
+    const editar = e.target.closest('[data-editar]');
+    const b = e.target.closest('[data-a]');
+    if (!b && editar) {
+      editando = editar.dataset.editar;
+      render();
+      painel.parentElement.scrollTop = 0;
+      return;
+    }
+    if (!b || b.disabled) return;
+    const lista = estado.dados.cenas;
+    const cena = cenaPorId(editando);
+    const i = Number(b.dataset.i);
+
+    switch (b.dataset.a) {
+      case 'nova': {
+        const nova = { id: novoId(), nome: `Cena ${lista.length + 1}`, fade: 1, camadas: [camadaPadrao()] };
+        lista.push(nova);
+        editando = nova.id;
+        mudou();
+        render();
+        return;
+      }
+      case 'subir':
+      case 'descer': {
+        e.stopPropagation();
+        const idx = lista.findIndex(c => c.id === b.dataset.id);
+        const para = idx + (b.dataset.a === 'subir' ? -1 : 1);
+        if (idx < 0 || para < 0 || para >= lista.length) return;
+        [lista[idx], lista[para]] = [lista[para], lista[idx]];
+        mudou();
+        render();
+        return;
+      }
+      case 'voltar':
+        editando = null;
+        render();
+        return;
+      case 'paleta-nova': {
+        if (!estado.dados.cores) estado.dados.cores = [];
+        estado.dados.cores.push({ id: novoId(), nome: `Cor ${estado.dados.cores.length + 1}`, hex: '#e0ad47' });
+        salvar('cores');
+        render();
+        painel.querySelector('.linha-cor:last-of-type [data-p="nome"]')?.select();
+        return;
+      }
+      case 'paleta-tirar':
+        estado.dados.cores = minhasCores().filter(c => c.id !== b.dataset.id);
+        salvar('cores');
+        render();
+        return;
+    }
+    if (!cena) return;
+    const camada = cena.camadas[i];
+
+    switch (b.dataset.a) {
+      case 'tocar':
+        acao('cena', { id: cena.id });
+        return;
+      case 'copiar-aqui': {
+        const copia = { ...structuredClone(cena), id: novoId(), nome: `${cena.nome} (cópia)`.slice(0, 40) };
+        lista.splice(lista.indexOf(cena) + 1, 0, copia);
+        editando = copia.id;
+        mudou();
+        const onde = op.aoCopiar?.(copia);
+        render();
+        painel.querySelector('[data-c="nome"]')?.select();
+        toast(onde || 'Cópia criada');
+        return;
+      }
+      case 'duplicar': {
+        const copia = { ...structuredClone(cena), id: novoId(), nome: `${cena.nome} (cópia)`.slice(0, 40) };
+        lista.splice(lista.indexOf(cena) + 1, 0, copia);
+        editando = copia.id;
+        mudou();
+        render();
+        toast('Cena duplicada');
+        return;
+      }
+      case 'apagar': {
+        const usos = estado.dados.musicas.reduce((n, m) => n + m.cues.filter(q => q.cena === cena.id).length, 0);
+        const aviso = usos ? `\n\nEla está em ${usos} cue${usos === 1 ? '' : 's'}, que também vão sumir.` : '';
+        if (!confirm(`Apagar a cena "${cena.nome}"?${aviso}`)) return;
+        lista.splice(lista.indexOf(cena), 1);
+        if (usos) {
+          estado.dados.musicas.forEach(m => { m.cues = m.cues.filter(q => q.cena !== cena.id); });
+          salvar('musicas');
+        }
+        editando = null;
+        mudou();
+        render();
+        return;
+      }
+      case 'cor':
+        aplicarCor(cena, i, b.dataset.hex);
+        return;
+      case 'slot':
+        slotSel.set(`${cena.id}:${i}`, b.dataset.slot);
+        render();
+        return;
+      case 'cor-mais': {
+        if (camada.cores.length >= MAX_CORES) return;
+        camada.cores.push(slotAtual(cena, i)?.hex || camada.cores[camada.cores.length - 1]);
+        slotSel.set(`${cena.id}:${i}`, `cores.${camada.cores.length - 1}`);
+        break;
+      }
+      case 'cor-tirar': {
+        const atual = slotAtual(cena, i);
+        if (!atual?.slot.startsWith('cores.') || camada.cores.length <= 2) return;
+        const k = Number(atual.slot.slice(6));
+        camada.cores.splice(k, 1);
+        slotSel.set(`${cena.id}:${i}`, `cores.${Math.max(0, k - 1)}`);
+        break;
+      }
+      case 'cor-mover': {
+        const atual = slotAtual(cena, i);
+        if (!atual?.slot.startsWith('cores.')) return;
+        const k = Number(atual.slot.slice(6));
+        const para = k + Number(b.dataset.v);
+        if (para < 0 || para >= camada.cores.length) return;
+        [camada.cores[k], camada.cores[para]] = [camada.cores[para], camada.cores[k]];
+        slotSel.set(`${cena.id}:${i}`, `cores.${para}`);
+        break;
+      }
+      case 'guardar-cor': {
+        const hex = slotAtual(cena, i)?.hex;
+        if (!hex) return;
+        if (!estado.dados.cores) estado.dados.cores = [];
+        const ja = estado.dados.cores.find(c => c.hex === hex) || [...CORES_LUZ, ...CORES_PALCO].find(c => c.hex === hex);
+        if (ja) { toast(`Essa cor já está na paleta: ${ja.nome}`); return; }
+        estado.dados.cores.push({ id: novoId(), nome: `Cor ${estado.dados.cores.length + 1}`, hex });
+        salvar('cores');
+        toast('Guardada em Suas cores. Dá pra dar um nome na lista de cenas.');
+        render();
+        return;
+      }
+      case 'camada-nova':
+        cena.camadas.push(camadaPadrao());
+        break;
+      case 'separar': {
+        const fxs = refletoresDoAlvo(camada.alvo, estado.dados.patch.fixtures);
+        if (fxs.length < 2) return;
+        cena.camadas.splice(i, 1, ...fxs.map(f => ({ ...structuredClone(camada), alvo: `fx:${f.id}` })));
+        for (const k of [...slotSel.keys()]) if (k.startsWith(`${cena.id}:`)) slotSel.delete(k);
+        toast(`Separada em ${fxs.length} camadas: ${fxs.map(f => f.nome).join(', ')}`);
+        break;
+      }
+      case 'camada-apagar':
+        cena.camadas.splice(i, 1);
+        break;
+      case 'camada-subir':
+      case 'camada-descer': {
+        const para = i + (b.dataset.a === 'camada-subir' ? -1 : 1);
+        if (para < 0 || para >= cena.camadas.length) return;
+        [cena.camadas[i], cena.camadas[para]] = [cena.camadas[para], cena.camadas[i]];
+        break;
+      }
+      case 'efeito': {
+        camada.efeito = b.dataset.v;
+        // "Parado" só existe em alguns efeitos
+        if (camada.ritmo <= 0 && !EFEITOS[camada.efeito].campos.includes('parado')) camada.ritmo = 1;
+        slotSel.delete(`${cena.id}:${i}`);
+        break;
+      }
+      case 'opcao': {
+        const campo = b.dataset.campo;
+        camada[campo] = campo === 'ritmo' ? Number(b.dataset.v) : b.dataset.v;
+        break;
+      }
+      default:
+        return;
+    }
+    mudou();
+    render();
+  });
+
+  function aoVivo(v) {
+    const bt = document.getElementById('cena-tocar');
+    if (!bt) return;
+    const noAr = v.cena === editando;
+    if (bt.classList.contains('ligado') === noAr) return;
+    bt.classList.toggle('ligado', noAr);
+    bt.classList.toggle('primario', !noAr);
+    bt.innerHTML = `${icone('play', 13)} ${noAr ? 'No ar' : 'Tocar agora'}`;
+  }
+
+  function abrir(id) { editando = id; render(); }
+  return { render, aoVivo, abrir, cena: () => editando };
 }
+
+const aba = montar(document.getElementById('painel-cenas'));
+export const render = aba.render;
+export const aoVivo = aba.aoVivo;
+export const montarEditorDeCena = (el, op) => montar(el, { ...op, modal: true });

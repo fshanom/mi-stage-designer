@@ -179,3 +179,11 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 
 body.vendo-no-ar .lt-nome, body.vendo-no-ar .lt-pos { display: none; }
 @media (max-width: 1240px) { .lt-longo, body.tela-show .botao-acao kbd { display: none; } }
+
+/* ---------- Editar a cena (clique duplo na luz) ---------- */
+/* Encostado à direita e sem desfoque: o palco continua à vista pra ver cada ajuste */
+.modal-cena { top: 52px; background: rgba(0, 0, 0, 0.25); backdrop-filter: none; -webkit-backdrop-filter: none; justify-content: flex-end; align-items: stretch; padding: 12px; }
+.modal-cena .modal-card { max-width: 460px; max-height: none; height: 100%; }
+.modal-cena .modal-corpo { flex: 1 1 auto; min-height: 0; }
+.mc-cabeca { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mc-cabeca strong { font-size: 15px; }
