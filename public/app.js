@@ -30,6 +30,7 @@ function abrirAba(nome) {
   document.body.classList.toggle('tela-show', nome === 'show');
   document.body.classList.toggle('tela-cheia', TELA_CHEIA.includes(nome));
   if (nome === 'show') show.entrar();
+  if (nome === 'ajustes') ajustes.entrar(); // as listas de cenas, cores e presets podem ter mudado
 }
 document.querySelectorAll('#menu [data-tab]').forEach(b => { b.onclick = () => abrirAba(b.dataset.tab); });
 ouvir('abrir-aba', abrirAba);

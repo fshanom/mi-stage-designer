@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { criarVisualVivo } from '../lib/visual-vivo.mjs';
-import { limparMusicas } from '../lib/dados.mjs';
+import { limparAjustes, limparMusicas } from '../lib/dados.mjs';
 import { batidasDoLoop, limparVisual, nomeDoVisual, telaoEm } from '../public/telao.js';
 import { apagarTroca, limparParte, mudar, mover, porVisual } from '../public/editar-luz.js';
 import { mapaDa, mapaDaRegiao } from '../public/mapa.js';
@@ -128,6 +128,43 @@ test('telão: o show parou, apaga; play, prévia ou um visual na mão acendem', 
   fs.rmSync(pasta, { recursive: true });
 });
 
+test('telão de pausa: entra quando para, sai no play, não mexe no show nem aparece antes dele', () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mi-telao-'));
+  const lista = [{ id: 'a', regiao: 'A', telao: [{ id: '1', tempo: 0, ...visual(3) }] }];
+  let espera = visual(8, { midia: { nome: 'logo.mp4' } });
+  const vivo = criarVisualVivo({ pasta, presets: () => [], letras: () => [], autorizado: () => true, musicas: () => lista, espera: () => espera });
+  const msgs = [];
+  vivo.conectar({ on() {} }, { writeHead() {}, write: m => msgs.push(JSON.parse(m.slice(6))), end() {}, writableLength: 0 });
+  const ver = (r, ensaio = null) => {
+    vivo.atualizar({ modo: 'auto', cena: 'c', cueIdx: 0, musica: 'a', musicaReaper: 'a', tempo: 5, ensaio, reaper: r }, { posicaoAgora: () => 0, regiaoEm: () => ({ nome: 'A' }) });
+    const { config, telao, versao, midias } = msgs.at(-1);
+    return { cena: config.scene, midia: telao?.midia?.nome ?? null, semLetra: Boolean(telao?.semLetra), preto: Boolean(telao?.preto), versao, midias };
+  };
+  const toca = { conectado: true, tocando: true, parado: false }, para = { conectado: true, tocando: false, parado: true };
+  assert.equal(ver(para).cena, 3, 'antes do primeiro play fica o normal');
+  const tocando = ver(toca);
+  assert.deepEqual([tocando.cena, tocando.midias], [3, ['logo.mp4']], 'o vídeo já fica carregado');
+  const parou = ver(para);
+  assert.deepEqual([parou.cena, parou.midia, parou.semLetra, parou.preto], [8, 'logo.mp4', true, false]);
+  assert.ok(parou.versao > tocando.versao, 'as telas ficam sabendo');
+  assert.equal(ver(para).versao, parou.versao);
+  assert.equal(ver(para, { musica: 'a', tocando: false }).cena, 3, 'a prévia aparece');
+  assert.equal(ver(para).cena, 8);
+  const voltou = ver(toca);
+  assert.deepEqual([voltou.cena, voltou.midia, voltou.semLetra], [3, null, false]);
+  ver(para);
+  vivo.alterar({ naMao: { config: { scene: 2 } } });
+  assert.deepEqual([ver(para).cena, ver(para).semLetra], [2, false], 'na mão entra por cima');
+  ver(toca);
+  espera = null;
+  assert.equal(ver(para).preto, true, 'sem visual escolhido: preto');
+  vivo.parar();
+  assert.notEqual(JSON.parse(fs.readFileSync(path.join(pasta, 'ao-vivo.json'))).config.scene, 8, 'não vira o visual do show');
+  fs.rmSync(pasta, { recursive: true });
+  assert.equal(limparAjustes({}).telaoEspera, null);
+  assert.equal(limparAjustes({ telaoEspera: visual(8) }).telaoEspera.config.scene, 8);
+});
+
 test('cursor parado no começo de qualquer parte já pega o telão dela', () => {
   for (const r of reais) {
     const m = limparMusicas({ musicas: [{ id: 'a', nome: r.nome, bpm: 120, mapa: mapaDaRegiao(r) }] }).musicas[0];
@@ -136,4 +173,16 @@ test('cursor parado no começo de qualquer parte já pega o telão dela', () => 
     const salva = limparMusicas({ musicas: [m] }).musicas[0];
     for (const v of salva.telao) assert.equal(telaoEm(salva, mapa.segDe(v.qn)).id, v.id, `${r.nome}, batida ${v.qn}`);
   }
+});
+
+test('imagem do telão: movimento e cena por cima', () => {
+  const v = limparVisual({ midia: { nome: 'capa.jpg', movimento: 'glitch', cena: 0.4 } });
+  assert.equal(v.midia.movimento, 'glitch');
+  assert.equal(v.midia.cena, 0.4);
+  const velho = limparVisual({ midia: { nome: 'capa.jpg' } });
+  assert.equal(velho.midia.movimento, 'parado'); // o que já estava programado não muda
+  assert.equal(velho.midia.cena, 0);
+  const ruim = limparVisual({ midia: { nome: 'capa.jpg', movimento: 'voar', cena: 7 } });
+  assert.equal(ruim.midia.movimento, 'parado');
+  assert.equal(ruim.midia.cena, 1);
 });

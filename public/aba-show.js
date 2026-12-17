@@ -246,7 +246,7 @@ function pintarAgora(v) {
   if ($('#as-avisos')._html !== html) { $('#as-avisos')._html = html; $('#as-avisos').innerHTML = html; }
 
   $('#palco').dataset.agora = `Luz: ${cena}`;
-  $('#telao-previa').dataset.agora = `Telão: ${v.telaoApagado && !v.ensaio ? 'apagado, show parado' : maoTelao ? T.nomeDe(maoTelao.visual) : m ? T.nomeDe(telaoEm(m, v.tempo) || T.visualDaMusica(m)) : 'fora da música'}`;
+  $('#telao-previa').dataset.agora = `Telão: ${v.telaoApagado && !v.ensaio ? (estado.dados.ajustes.telaoEspera ? `${T.nomeDe(estado.dados.ajustes.telaoEspera)}, show parado` : 'apagado, show parado') : maoTelao ? T.nomeDe(maoTelao.visual) : m ? T.nomeDe(telaoEm(m, v.tempo) || T.visualDaMusica(m)) : 'fora da música'}`;
 }
 $('#as-avisos').addEventListener('click', e => { if (e.target.closest('[data-abrir-telao]')) $('#abrir-telao').click(); });
 

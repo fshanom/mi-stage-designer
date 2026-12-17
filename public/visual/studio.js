@@ -725,13 +725,35 @@
     pipe.ctx.restore();
   }
 
-  /** Imagem ou vídeo da parte, no lugar da cena; com letra por cima, escurece um pouco pra ela ler. */
-  function desenharFundo(ctx, w, h, cfg, { el, cheia, escuro }, mixLetra) {
+  /** Imagem ou vídeo da parte, no lugar da cena; com letra por cima, escurece um pouco pra ela ler.
+   *  movimento: a capa não fica parada (deriva, aproxima, afasta, pulso e glitch na batida).
+   *  t = segundos desde que a parte entrou; batida = posição em semínimas na música. */
+  function desenharFundo(ctx, w, h, cfg, fundo, mixLetra) {
+    const { el, cheia, escuro } = fundo;
     const nw = el.videoWidth || el.naturalWidth || el.width;
     const nh = el.videoHeight || el.naturalHeight || el.height;
     if (!nw || !nh) return;
-    const s = cheia ? Math.max(w / nw, h / nh) : Math.min(w * 0.8 / nw, h * 0.8 / nh);
-    ctx.drawImage(el, (w - nw * s) / 2, (h - nh * s) / 2, nw * s, nh * s);
+    const t = Math.max(0, fundo.t || 0);
+    const batida = Number.isFinite(fundo.batida) ? fundo.batida : t * 2;
+    const fase = ((batida % 1) + 1) % 1; // 0 no tempo, sobe até a próxima batida
+    const deriva = (k) => ({ zoom: 1.06 + 0.035 * Math.sin(t * 0.09) * k, dx: Math.sin(t * 0.061) * 0.022 * k, dy: Math.cos(t * 0.047) * 0.018 * k });
+    let m = { zoom: 1, dx: 0, dy: 0 };
+    switch (fundo.movimento) {
+      case 'deriva': m = deriva(1); break;
+      case 'aproxima': m = { zoom: 1.02 + 0.2 * (1 - Math.exp(-t / 45)), dx: 0, dy: 0 }; break;
+      case 'afasta': m = { zoom: 1.22 - 0.2 * (1 - Math.exp(-t / 45)), dx: 0, dy: 0 }; break;
+      case 'pulso': m = deriva(0.6); m.zoom += 0.045 * Math.exp(-fase * 7); break;
+      case 'glitch': m = deriva(0.7); m.zoom += 0.02 * Math.exp(-fase * 9); break;
+      default: break;
+    }
+    const s = (cheia ? Math.max(w / nw, h / nh) : Math.min(w * 0.8 / nw, h * 0.8 / nh)) * m.zoom;
+    const dw = nw * s, dh = nh * s;
+    // A deriva não pode mostrar a borda da imagem
+    const folgaX = Math.max(0, (dw - (cheia ? w : dw / m.zoom)) / 2), folgaY = Math.max(0, (dh - (cheia ? h : dh / m.zoom)) / 2);
+    const x = (w - dw) / 2 + Math.max(-folgaX, Math.min(folgaX, m.dx * w));
+    const y = (h - dh) / 2 + Math.max(-folgaY, Math.min(folgaY, m.dy * h));
+    ctx.drawImage(el, x, y, dw, dh);
+    if (fundo.movimento === 'glitch') desenharGlitch(ctx, el, nw, nh, x, y, dw, dh, w, batida, fase);
     if (escuro * mixLetra > 0.002) {
       ctx.save();
       ctx.globalAlpha = escuro * mixLetra;
@@ -739,6 +761,29 @@
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }
+  }
+
+  /** Fatias da imagem que escorregam no começo de algumas batidas (sorteadas pela batida: o telão e a prévia batem). */
+  function desenharGlitch(ctx, el, nw, nh, x, y, dw, dh, w, batida, fase) {
+    const n = Math.floor(batida);
+    const sorte = (k) => { const v = Math.sin((n + 1) * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    if (sorte(0) > 0.45 || fase > 0.22) return; // ~metade das batidas, só no começo delas
+    const forca = 1 - fase / 0.22;
+    const fatias = 2 + Math.floor(sorte(1) * 4);
+    ctx.save();
+    for (let i = 0; i < fatias; i++) {
+      const fy = sorte(2 + i) * 0.85, fh = 0.03 + sorte(10 + i) * 0.14;
+      const desloc = (sorte(20 + i) - 0.5) * 0.12 * w * forca;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(el, 0, fy * nh, nw, fh * nh, x + desloc, y + fy * dh, dw, fh * dh);
+      // Uma sombra avermelhada deslocada, como o canal de cor separando
+      ctx.globalAlpha = 0.35 * forca;
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = '#b3121c';
+      ctx.fillRect(0, y + fy * dh, w, fh * dh * 0.18);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
   }
 
   /** Miniatura de um visual (pra linha do tempo escolher olhando). */
@@ -827,13 +872,17 @@
 
     pipe.ctx.globalCompositeOperation = 'source-over';
     pipe.ctx.globalAlpha = 1.0;
+    // Imagem com a cena por cima: a imagem embaixo e a cena clareando (o escuro da cena some)
+    const cenaPorCima = fundo && fundo.cena > 0.001 ? fundo.cena : 0;
+    if (cenaPorCima) desenharFundo(pipe.ctx, w, h, cfg, fundo, mixLetra);
+    pipe.ctx.globalCompositeOperation = cenaPorCima ? 'screen' : 'source-over';
+    pipe.ctx.globalAlpha = cenaPorCima || 1.0;
     pipe.ctx.drawImage(pipe.glCanvas, 0, 0, w, h);
+    if (cfg.scene === 3) drawMuralWall(pipe.ctx, w, h, phase, cfg);
+    pipe.ctx.globalCompositeOperation = 'source-over';
+    pipe.ctx.globalAlpha = 1.0;
 
-    if (cfg.scene === 3) {
-      drawMuralWall(pipe.ctx, w, h, phase, cfg);
-    }
-
-    if (fundo) desenharFundo(pipe.ctx, w, h, cfg, fundo, mixLetra);
+    if (fundo && !cenaPorCima) desenharFundo(pipe.ctx, w, h, cfg, fundo, mixLetra);
     renderHeroComAlpha(pipe, w, h, phase, cfg, bass, 1 - mixLetra);
     if (mixLetra > 0.001) {
       const semSelo = quadroMidia && quadroMidia.escondeSelo ? quadroMidia.alpha : 0;
@@ -964,6 +1013,7 @@
     // A aba Letras diz qual linha está no ar (pelo Reaper ou pelo áudio carregado)
     let letra = null;
     try { letra = window.MI_LETRAS_UI ? window.MI_LETRAS_UI.quadro(now, dt) : null; } catch (err) { console.error(err); }
+    if (telao?.semLetra) letra = null; // show parado: o verso onde parou não fica por cima
     window.MI_STAGE?.quadro(now);
 
     const elFundo = telao?.midia && window.MI_MIDIAS ? window.MI_MIDIAS.paraTela(telao.midia, telao.t, telao.tocando) : null;
@@ -972,7 +1022,7 @@
       bass: state.bassEnergy,
       strobe: state.strobeAmount,
       blackout: state.blackoutAmount
-    }, letra, elFundo ? { el: elFundo, cheia: telao.midia.cheia, escuro: telao.midia.escuro } : null);
+    }, letra, elFundo ? { el: elFundo, cheia: telao.midia.cheia, escuro: telao.midia.escuro, movimento: telao.midia.movimento, cena: telao.midia.cena, t: telao.t, batida: state.batida } : null);
     if (window.MI_MIDIAS) window.MI_MIDIAS.fimDoQuadro();
 
     if (loopFillEl) loopFillEl.style.width = `${(state.phase * 100).toFixed(1)}%`;

@@ -59,12 +59,14 @@
   const correu = tocando => (tocando ? Math.min(0.5, (performance.now() - relogio.em) / 1000) : 0);
   window.MI_STAGE = {
     pronto: false,
-    telao: () => (relogio?.telao ? { ...relogio.telao, t: relogio.telao.t + correu(relogio.telao.tocando) } : null),
+    telao: () => (relogio?.telao ? { ...relogio.telao, semLetra: saida && relogio.telao.semLetra, t: relogio.telao.t + correu(relogio.telao.tocando) } : null),
     previa: () => (relogio?.previa ? { ...relogio.previa, t: relogio.previa.t + correu(relogio.previa.tocando) } : null),
     quadro(now) {
       if (!relogio) return;
       const s = app().state;
       const decorrido = Math.min(0.5, (now - relogio.em) / 1000);
+      // Semínimas na música, pro movimento da imagem cair na batida
+      s.batida = relogio.beat + (relogio.telao?.tocando ? decorrido * relogio.bpm / 60 : 0);
       if (s.playing) {
         s.phase = s.syncBpm
           ? ((relogio.beat + decorrido * relogio.bpm / 60) / (s.loopBeats || 16)) % 1

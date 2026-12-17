@@ -32,7 +32,7 @@ const aplicar = async (url, id) => {
 test('exporta de um computador e importa em outro, com backup que volta', async t => {
   const a = nova('mi-a-'), b = nova('mi-b-');
   const audio = Buffer.alloc(3_000_001, 7);
-  escrever(a, 'ajustes.json', ajustes({ corFlash: '#ff0000', cenaEspera: 'cena-a', rede: { ativo: true, codigo: 'AAAAAA' }, reaper: { ativo: false, midi: false, porta: 9000 } }));
+  escrever(a, 'ajustes.json', ajustes({ corFlash: '#ff0000', cenaEspera: 'cena-a', telaoEspera: { config: { scene: 7 } }, rede: { ativo: true, codigo: 'AAAAAA' }, reaper: { ativo: false, midi: false, porta: 9000 } }));
   escrever(a, 'cenas.json', { cenas: [{ id: 'cena-a', nome: 'Do A', camadas: [] }] });
   escrever(a, 'musicas.json', { musicas: [{ id: 'm1', nome: 'Movediça', cues: [{ id: 'q1', cena: 'cena-a', tempo: 4 }] }] });
   escrever(a, 'setlist.json', { nome: 'OQPF: São Paulo/1', itens: [{ musica: 'm1' }] });
@@ -77,7 +77,7 @@ test('exporta de um computador e importa em outro, com backup que volta', async 
   const d = await dados();
   assert.equal(d.cenas[0].nome, 'Do A');
   assert.equal(d.musicas[0].cues.length, 1);
-  assert.deepEqual([d.ajustes.corFlash, d.ajustes.cenaEspera], ['#ff0000', 'cena-a']);
+  assert.deepEqual([d.ajustes.corFlash, d.ajustes.cenaEspera, d.ajustes.telaoEspera.config.scene], ['#ff0000', 'cena-a', 7]);
   assert.deepEqual([d.ajustes.rede.codigo, d.ajustes.reaper.porta, d.ajustes.dmx.porta, d.ajustes.midi.length], ['BBBBBB', 8080, 'nenhuma', 1], 'o que é da máquina fica');
   const visual = async () => (await fetch(`${sb.url}/visual/api/estado`)).json();
   assert.equal((await visual()).config.scene, 7);

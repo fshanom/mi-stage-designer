@@ -36,7 +36,18 @@ const MIDIA = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const EH_VIDEO = /\.(mp4|mov|m4v|webm)$/i;
 const EH_IMAGEM = /\.(png|jpe?g|webp|gif|svg)$/i;
 
-/** `vazio`: nada programado dali em diante (fica o visual da música). { nome, vazio, preto, midia: { nome, tipo, cheia, escuro }, config } */
+/** Como a imagem ou o vídeo se mexe no telão (a capa não fica parada). */
+export const MOVIMENTOS = [
+  ['parado', 'Parado'], ['deriva', 'Deriva lenta'], ['aproxima', 'Aproximar'], ['afasta', 'Afastar'],
+  ['pulso', 'Pulsa na batida'], ['glitch', 'Glitch na batida']
+];
+const IDS_MOVIMENTO = MOVIMENTOS.map(([id]) => id);
+
+/**
+ * `vazio`: nada programado dali em diante (fica o visual da música).
+ * { nome, vazio, preto, midia: { nome, tipo, cheia, escuro, movimento, cena }, config }
+ * `cena` (0 a 1): a cena da parte desenhada por cima da imagem, clareando (o que é escuro nela some).
+ */
 export function limparVisual(v) {
   const arquivo = String(v?.midia?.nome || '');
   const midia = MIDIA.test(arquivo) && (EH_VIDEO.test(arquivo) || EH_IMAGEM.test(arquivo));
@@ -47,7 +58,9 @@ export function limparVisual(v) {
     preto: Boolean(v?.preto),
     midia: midia ? {
       nome: arquivo, tipo: EH_VIDEO.test(arquivo) ? 'video' : 'imagem', cheia: v.midia.cheia !== false,
-      escuro: Number.isFinite(escuro) ? Math.max(0, Math.min(1, escuro)) : 0.3
+      escuro: Number.isFinite(escuro) ? Math.max(0, Math.min(1, escuro)) : 0.3,
+      movimento: IDS_MOVIMENTO.includes(v.midia.movimento) ? v.midia.movimento : 'parado',
+      cena: Number.isFinite(Number(v.midia.cena)) ? Math.max(0, Math.min(1, Number(v.midia.cena))) : 0
     } : null,
     config: completarVisual(v?.config)
   };

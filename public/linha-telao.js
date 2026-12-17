@@ -4,7 +4,7 @@ import './visual/catalogo.js';
 import './visual/letras.js';
 import { api, esc, toast } from './base.js';
 import { icone } from './icones.js';
-import { batidasDoLoop, completarVisual, limparVisual, mesmoVisual, nomeDoVisual, telaoEm } from './telao.js';
+import { MOVIMENTOS, batidasDoLoop, completarVisual, limparVisual, mesmoVisual, nomeDoVisual, telaoEm } from './telao.js';
 
 const { SCENES, PALETTES } = globalThis.MI_CATALOGO;
 const L = globalThis.MI_LETRA;
@@ -91,12 +91,18 @@ function escolhas(m, base) {
     }));
   }
   if (aba === 'cenas') return SCENES.map(s => ({ id: `cena:${s.id}`, visual: limparVisual({ config: { ...config, scene: s.id } }) }));
-  return bib.midias.map(x => ({ id: `midia:${x.nome}`, visual: limparVisual({ midia: { nome: x.nome }, config: { ...base.config, logoMode: 'none' } }) }));
+  return bib.midias.map(x => ({ id: `midia:${x.nome}`, visual: limparVisual({ midia: { nome: x.nome, movimento: 'deriva' }, config: { ...base.config, logoMode: 'none' } }) }));
 }
 export function visualEscolhido(m, base, id) {
   if (id === 'preto') return limparVisual({ ...base, nome: '', preto: true });
   return escolhas(m, base).find(x => x.id === id)?.visual || null;
 }
+
+/** O que dá pra pôr no telão com o show parado. Sem música, o loop é em segundos, como no preset. */
+export const opcoesDeEspera = () => ({
+  presets: bib.presets.map(p => limparVisual({ nome: p.name, config: { ...p.config, syncBpm: p.config.syncBpm ?? false } })),
+  midias: bib.midias.map(x => limparVisual({ midia: { nome: x.nome, escuro: 0 }, config: { logoMode: 'none' } }))
+});
 
 /** A cena seguinte, com as mesmas cores (o clique duplo na faixa começa por ela). */
 export const proximaCena = base => limparVisual({ config: { ...base.config, ...(base.midia ? { logoMode: 'single' } : {}), scene: (base.config.scene + 1) % SCENES.length } });
@@ -155,7 +161,10 @@ export function htmlAjustar(v) {
       ${v.midia ? '' : `<span class="lt-campo"><input class="campo sm" id="lt-nome-preset" maxlength="60" placeholder="Nome do preset" aria-label="Nome do preset" /><button class="btn fantasma sm" data-l="guardar-preset" title="Guarda esse visual pra usar em outras partes e músicas">Guardar preset</button></span>`}
     </div>
     <div class="row quebra">
-      ${v.midia ? regua('escuro', 'Escurecer atrás da letra', 0, 1, v.midia.escuro) : FAIXAS.map(([k, n, a, b]) => regua(k, n, a, b, c[k])).join('')}
+      ${v.midia ? `<label class="lt-campo">Movimento <select class="campo sm" data-ajuste="movimento">${MOVIMENTOS.map(([id, nome]) => `<option value="${id}"${id === v.midia.movimento ? ' selected' : ''}>${nome}</option>`).join('')}</select></label>` : ''}
+    </div>
+    <div class="row quebra">
+      ${v.midia ? regua('cena', 'Cena por cima', 0, 1, v.midia.cena) + regua('escuro', 'Escurecer atrás da letra', 0, 1, v.midia.escuro) : FAIXAS.map(([k, n, a, b]) => regua(k, n, a, b, c[k])).join('')}
       ${c.logoMode === 'none' ? '' : regua('logoScale', 'Tamanho do logo', 0.2, 1.2, c.logoScale)}
     </div>`;
 }
@@ -171,6 +180,8 @@ export function comAjuste(v, campo, valor) {
     else Object.assign(r.config, { logoMode: 'single', activeLogoId: valor });
   } else if (campo === 'cheia') r.midia.cheia = Boolean(valor);
   else if (campo === 'escuro') r.midia.escuro = Number(valor);
+  else if (campo === 'movimento') r.midia.movimento = String(valor);
+  else if (campo === 'cena') r.midia.cena = Number(valor);
   else r.config = completarVisual({ ...r.config, [campo]: Number(valor), ...(campo === 'loopBeats' ? { syncBpm: true } : {}) });
   return r;
 }

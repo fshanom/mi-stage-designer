@@ -5,6 +5,9 @@ import { icone } from './icones.js';
 import { CORES_LUZ, CORES_PALCO } from './comum.js';
 import { midiEstado, aprender, cancelarAprender, descreverMidi } from './midi.js';
 
+import * as T from './linha-telao.js';
+import { mesmoVisual } from './telao.js';
+
 const painel = document.getElementById('painel-ajustes');
 let portas = [];
 let aprendendo = false;
@@ -23,6 +26,48 @@ const ACOES = [
 function nomeAcao(a) {
   if (a.tipo === 'cena') return `Cena: ${cenaPorId(a.id)?.nome || 'apagada'}`;
   return ACOES.find(x => x[0] === a.tipo)?.[1] || a.tipo;
+}
+
+// ---------- Telão com o show parado ----------
+let opcoesTelao = { presets: [], midias: [] };
+let bibliotecaEm = 0;
+function htmlTelaoEspera() {
+  const v = estado.dados.ajustes.telaoEspera;
+  const { presets, midias } = opcoesTelao;
+  const igual = x => Boolean(v) && (x.midia ? x.midia.nome === v.midia?.nome : mesmoVisual(x, v));
+  const grupo = (nome, tipo, lista) => (lista.length ? `<optgroup label="${nome}">${lista.map((x, i) => `<option value="${tipo}:${i}"${igual(x) ? ' selected' : ''}>${esc(T.nomeDe(x))}</option>`).join('')}</optgroup>` : '');
+  // Preset que mudou ou foi apagado depois: a cópia guardada aqui continua valendo
+  const guardado = v && ![...presets, ...midias].some(igual) ? `<option value="guardado" selected>${esc(T.nomeDe(v))}</option>` : '';
+  return `
+    <label class="campo-rotulado"><span class="rotulo">Telão quando o show para</span>
+      <select class="campo sm" id="aj-telao-espera"><option value="">Preto</option>${guardado}${grupo('Presets', 'presets', presets)}${grupo('Imagem e vídeo', 'midias', midias)}</select>
+    </label>
+    <div class="row quebra">
+      <label class="btn secundario sm">${icone('plus', 13)} Trazer imagem ou vídeo<input type="file" id="aj-telao-arquivo" accept="image/*,video/*" hidden /></label>
+      ${v?.midia ? `<label class="check"><input type="checkbox" id="aj-telao-cheia"${v.midia.cheia ? ' checked' : ''} /><span>Preencher a tela (corta o que sobra)</span></label>` : ''}
+    </div>`;
+}
+function pintarTelaoEspera() {
+  const el = document.getElementById('aj-telao');
+  if (el && !el.contains(document.activeElement)) el.innerHTML = htmlTelaoEspera();
+}
+async function buscarTelao() {
+  if (Date.now() - bibliotecaEm < 2000) return;
+  bibliotecaEm = Date.now();
+  await T.carregarBiblioteca();
+  opcoesTelao = T.opcoesDeEspera();
+  pintarTelaoEspera();
+}
+async function trazerTelaoEspera(arquivo) {
+  try {
+    const nome = (await T.trazerMidia(arquivo)).replace(/^midia:/, '');
+    opcoesTelao = T.opcoesDeEspera();
+    estado.dados.ajustes.telaoEspera = opcoesTelao.midias.find(x => x.midia?.nome === nome) || null;
+    salvar('ajustes', 0);
+    toast('Pronto: entra quando o show parar');
+  } catch (err) { toast(err.message, true); }
+  document.activeElement?.blur();
+  pintarTelaoEspera();
 }
 
 // ---------- Painel ao vivo pela rede (iPad) ----------
@@ -192,7 +237,13 @@ function textoReaper(r) {
   return `${oque}${via}${r.aviso ? `<br>${esc(r.aviso)}` : ''}`;
 }
 
+export function entrar() {
+  bibliotecaEm = 0;
+  if (estado.dados) render();
+}
+
 export function render() {
+  buscarTelao();
   const a = estado.dados.ajustes;
   const v = estado.vivo;
   painel.innerHTML = `
@@ -254,16 +305,17 @@ export function render() {
 
     <section class="card">
       <div class="sec-head"><span class="rotulo">No show</span></div>
-      <label class="campo-rotulado"><span class="rotulo">Quando o show para (automático)</span>
+      <label class="campo-rotulado"><span class="rotulo">Luz quando o show para</span>
         <select class="campo sm" id="aj-espera">
           <option value="">Apaga a luz</option>
           ${estado.dados.cenas.map(c => `<option value="${esc(c.id)}"${a.cenaEspera === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
         </select>
       </label>
+      <div class="stack" id="aj-telao">${htmlTelaoEspera()}</div>
       <label class="check"><input type="checkbox" id="aj-pausa"${a.pausaMantem ? ' checked' : ''} />
         <span>Na pausa, manter a luz e o telão<br><span class="dica">Desligado, pausar faz o mesmo que parar. No play, a luz e o telão voltam sozinhos.</span></span>
       </label>
-      <p class="dica">A cena vale também entre as músicas. O telão apaga junto quando o show para, e volta se você escolher um visual. Se a conexão com o Reaper cair, tudo fica como estava.</p>
+      <p class="dica">Entram sozinhos quando a música para e saem no play (a luz, só no <strong>Automático</strong>). Nas emendas não aparecem. Um visual escolhido na mão entra por cima. Se a conexão com o Reaper cair, tudo fica como estava.</p>
       <div class="campo-rotulado"><span class="rotulo">Cor do flash e do strobo</span>
         <div class="swatches-escolha">
           ${[...CORES_LUZ.filter(c => c.hex !== '#000000'), ...CORES_PALCO, ...(estado.dados.cores || [])].map(c => `<button class="swatch${a.corFlash === c.hex ? ' active' : ''}" style="background:${c.hex}" title="${esc(c.nome)}" data-a="flash-cor" data-hex="${c.hex}"></button>`).join('')}
@@ -314,7 +366,18 @@ painel.addEventListener('change', e => {
     if (el.files[0]) importarShow(el.files[0]);
     return;
   }
-  if (el.id === 'aj-porta') a.dmx.porta = el.value;
+  if (el.id === 'aj-telao-arquivo') {
+    if (el.files[0]) trazerTelaoEspera(el.files[0]);
+    return;
+  }
+  if (el.id === 'aj-telao-espera') {
+    if (el.value === 'guardado') return;
+    const [tipo, i] = el.value.split(':');
+    a.telaoEspera = el.value ? structuredClone(opcoesTelao[tipo][i]) : null;
+    el.blur();
+    pintarTelaoEspera();
+  } else if (el.id === 'aj-telao-cheia') a.telaoEspera.midia.cheia = el.checked;
+  else if (el.id === 'aj-porta') a.dmx.porta = el.value;
   else if (el.id === 'aj-quebra') a.dmx.quebraBaud = el.checked;
   else if (el.id === 'aj-reaper-ativo') a.reaper.ativo = el.checked;
   else if (el.id === 'aj-reaper-midi') a.reaper.midi = el.checked;
