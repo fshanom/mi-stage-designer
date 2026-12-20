@@ -275,3 +275,13 @@ test('lâmina no telão: o pedaço novo entra seco e o vídeo continua de onde e
   assert.ok(Math.abs(m.telao[2].midia.inicio - mapa.segDe(30)) < 0.01, 'cortando de novo, soma');
   assert.equal(limparVisual(m.telao[2]).midia.inicio, m.telao[2].midia.inicio, 'o disco guarda');
 });
+
+test('lâmina no telão: a saída fica com o pedaço de trás (é ele que sai pro próximo)', () => {
+  const m = { ...nova(), telao: [] };
+  porVisual(m, 0, { ...limparVisual({ config: { scene: 3 } }), saida: { tipo: 'fade', batidas: 2 } }, false);
+  porVisual(m, 40, limparVisual({ preto: true }), false);
+  cortar(m, 'telao', 20, false);
+  assert.deepEqual(m.telao.map(v => v.saida?.tipo ?? null), [null, 'fade', null]);
+  const guardado = limparMusicas({ musicas: [{ ...m, id: 'x', nome: 'X' }] }).musicas[0].telao;
+  assert.deepEqual(guardado[1].saida, { tipo: 'fade', batidas: 2 }, 'o disco guarda a saída');
+});

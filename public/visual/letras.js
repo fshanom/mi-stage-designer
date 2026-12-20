@@ -250,7 +250,7 @@
       } else if (j < antigos.length && !linhas.slice(i + 1).some((l) => l.chave === antigos[j].chave)) {
         const a = antigos[j];
         const palavras = Array.isArray(a.palavras) && a.palavras.length === linhas[i].palavras.length ? a.palavras : null;
-        res.push({ chave, inicio: a.inicio ?? null, fim: a.fim ?? null, palavras });
+        res.push({ chave, inicio: a.inicio ?? null, fim: a.fim ?? null, palavras, ...quadroDe(a) });
         j += 1;
       } else {
         res.push({ chave, inicio: null, fim: null, palavras: null });
@@ -260,6 +260,14 @@
   }
 
   const marcado = (v) => typeof v === 'number' && Number.isFinite(v);
+  /** Tamanho (1 = o normal) e posição do centro (0..1) de uma frase, quando ela tem os dela. */
+  function quadroDe(t) {
+    const out = {};
+    if (marcado(t && t.tam) && t.tam !== 1) out.tam = Math.max(0.4, Math.min(3, t.tam));
+    if (marcado(t && t.x) && t.x !== 0.5) out.x = Math.max(0, Math.min(1, t.x));
+    if (marcado(t && t.y) && t.y !== 0.5) out.y = Math.max(0, Math.min(1, t.y));
+    return out;
+  }
 
   /** Até quando a linha i fica na tela. */
   function fimDaLinha(tempos, i, duracao) {
@@ -314,6 +322,7 @@
       linha,
       inicio: tempo.inicio,
       fim,
+      quadro: { tam: 1, x: 0.5, y: 0.5, ...quadroDe(tempo) },
       entrada: clamp01((t - tempo.inicio) / ENTRADA),
       saida: Number.isFinite(fim) ? clamp01((fim - t) / SAIDA) : 1,
       palavras: tp.map((tk) => clamp01((t - tk) / ACENDER)),
@@ -485,7 +494,7 @@
     ENTRADA, SAIDA, ACENDER,
     normalizarNome, slug, contarSilabas,
     analisarLinha, analisarTexto, realinhar,
-    temposDasPalavras, linhaNoTempo, fimDaLinha, duracaoDaMusica, formatarTempo, marcado,
+    temposDasPalavras, linhaNoTempo, fimDaLinha, quadroDe, duracaoDaMusica, formatarTempo, marcado,
     casarAlinhamento, mapearCaracteres,
     analisarMidia, tagDaMidia, linhasCantadas,
     serializarLinha, trocarEstiloDaPalavra, estiloDaPalavra,

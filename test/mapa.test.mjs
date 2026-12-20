@@ -188,3 +188,13 @@ test('Ler do Reaper conta o que mudou nos markers', () => {
   assert.equal(textoMudancas(base, { ...base, tempo: [[0, 0, 140]] }), 'Do Reaper: compassos ou BPM atualizados');
   assert.equal(textoMudancas(null, null), null);
 });
+
+test('posição fora da batida mostra a fração dela (colcheia, semicolcheia, tercina)', () => {
+  const m = mapaDa({ bpm: 120, cues: [], mapa: { qn: 40, dur: 20, tempo: [[0, 0, 120]], compassos: [[0, 4, 4], [8, 6, 8]], partes: [] } });
+  assert.equal(textoCompasso(m, 1.5), '1.2+½');
+  assert.equal(textoCompasso(m, 2.25), '1.3+¼');
+  assert.equal(textoCompasso(m, 3.75), '1.4+¾');
+  assert.equal(textoCompasso(m, 4 + 1 / 3), '2.1+⅓');
+  assert.equal(textoCompasso(m, 4.2), '2.1', 'fora de qualquer figura: só o tempo');
+  assert.equal(textoCompasso(m, 8.25), '3.1+½', 'em 6/8 a batida é a colcheia');
+});

@@ -92,6 +92,7 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-pega { position: absolute; left: 0; top: 0; bottom: 0; width: min(8px, 30%); background: rgba(10, 11, 11, 0.45); cursor: ew-resize; touch-action: none; }
 .lt-pega:hover { background: var(--diagnostico); }
 /* Trecho do telão com transição de entrada: o começo listrado */
+.lt-faixa .lt-bloco.com-saida::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: min(10px, 30%); background: repeating-linear-gradient(45deg, var(--diagnostico) 0 3px, rgba(10, 11, 11, 0.7) 3px 6px); opacity: 0.8; pointer-events: none; }
 .lt-bloco.com-trans .lt-pega { width: min(14px, 40%); background: repeating-linear-gradient(135deg, var(--diagnostico) 0 3px, rgba(10, 11, 11, 0.7) 3px 6px); }
 .lt-bloco.sel, .lt-acento.sel { box-shadow: inset 0 0 0 2px var(--diagnostico); }
 /* Em cima de cena clara o contorno claro some: um escuro por dentro separa */
@@ -116,6 +117,13 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-corte { position: absolute; left: 0; width: 2px; margin-left: -1px; margin-top: -4px; padding-bottom: 8px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 10px rgba(255, 255, 255, 0.6); pointer-events: none; z-index: 5; }
 .lt-corte::before { content: ''; position: absolute; left: -4px; top: -6px; border: 5px solid transparent; border-top-color: #fff; }
 .com-lamina :is(.lt-luz, .lt-telao), .com-lamina :is(.lt-luz, .lt-telao) * { cursor: crosshair; }
+/* Grade: linhas finas por cima das faixas, recomeçando a cada compasso */
+/* difference: a mesma linha aparece no bloco claro (escurece) e na faixa escura (clareia) */
+.lt-grade { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; pointer-events: none; z-index: 2; mix-blend-mode: difference; }
+.lt-grade i { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(255, 255, 255, 0.3); background: repeating-linear-gradient(90deg, transparent 0 calc(var(--g) - 1px), rgba(255, 255, 255, 0.14) calc(var(--g) - 1px) var(--g)); }
+.lt-grade i.com-batida { background: repeating-linear-gradient(90deg, transparent 0 calc(var(--b) - 1px), rgba(255, 255, 255, 0.16) calc(var(--b) - 1px) var(--b)), repeating-linear-gradient(90deg, transparent 0 calc(var(--g) - 1px), rgba(255, 255, 255, 0.09) calc(var(--g) - 1px) var(--g)); }
+.lt-grade-escolha { display: inline-flex; align-items: center; gap: 4px; color: var(--cinza-claro); }
+.lt-grade-escolha select { height: 26px; padding: 0 6px; border: 1px solid var(--borda-media); border-radius: 6px; background: var(--funeral); color: inherit; font-size: 12px; cursor: pointer; }
 .lt-cursor { position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--perigo); pointer-events: none; will-change: transform; }
 
 /* Altura fixa: a linha do tempo não pode pular enquanto se clica nela */
@@ -138,6 +146,25 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-letra { cursor: pointer; }
 .lt-faixa.lt-letra button { top: 3px; bottom: 3px; border-radius: 4px; padding: 0 5px; background: var(--funeral-3); font-size: 10.5px; white-space: nowrap; cursor: pointer; overflow: hidden; }
 .lt-faixa.lt-letra button:hover { background: #2f3436; }
+/* Pontas da frase: arrastar muda quando ela entra e sai */
+.lt-faixa.lt-letra .lt-linha { padding: 0 7px; }
+.lt-faixa.lt-letra .lt-linha .lt-texto { pointer-events: none; }
+.lt-faixa.lt-letra .lt-borda { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 1; }
+.lt-faixa.lt-letra .lt-borda.ini { left: 0; }
+.lt-faixa.lt-letra .lt-borda.fim { right: 0; }
+.lt-faixa.lt-letra .lt-linha:hover .lt-borda { background: rgba(232, 227, 209, 0.35); }
+.lt-faixa.lt-letra .lt-borda:hover { background: var(--diagnostico) !important; }
+.lt-faixa.lt-letra .lt-linha.midia { font-style: italic; color: var(--cinza-claro); }
+.lt-faixa.lt-letra .lt-linha.sel { background: var(--diagnostico); color: var(--funeral); }
+.lt-quadro-frase { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 8px; }
+.lt-qf-col { display: flex; flex-direction: column; gap: 6px; }
+.lt-qf-col .lt-campo input[type="range"] { width: 180px; }
+.lt-qf-valor { min-width: 38px; font-variant-numeric: tabular-nums; color: var(--diagnostico); }
+.lt-qf-lugar { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 22px); gap: 3px; padding: 4px; border: 1px solid var(--borda-media); border-radius: 6px; aspect-ratio: 16 / 9; }
+.lt-qf-lugar button { border: 0; border-radius: 3px; background: var(--funeral-3); color: var(--cinza-claro); font-size: 11px; cursor: pointer; }
+.lt-qf-lugar button:hover { background: #2f3436; }
+.lt-qf-lugar button.active { background: var(--diagnostico); color: var(--funeral); }
+.lt-editar-linha { position: absolute; z-index: 6; height: 26px; padding: 0 8px; border: 1px solid var(--diagnostico); border-radius: 5px; background: var(--funeral); color: inherit; font: inherit; font-size: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
 
 .lt-colunas { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 20px; min-height: 0; flex: 1; }
 .lt-colunas.so-cues { grid-template-columns: minmax(0, 1fr); }

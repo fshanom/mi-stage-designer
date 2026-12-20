@@ -34,6 +34,7 @@ window.MI_SHADERS = {
     uniform float u_strobe;      // 0.0 .. 1.0
     uniform float u_halo;        // 0.0 .. 1.0
     uniform vec2  u_haloAspect;
+    uniform vec2  u_haloCentro;  // onde fica o respiro (a frase da letra pode sair do meio)
     uniform float u_grainSteps;  // integer grain frames per loop
     uniform float u_beats;       // batidas por volta (inteiro)
 
@@ -151,7 +152,7 @@ window.MI_SHADERS = {
 
     float logoClearMask(vec2 p) {
       if (u_halo <= 0.001) return 0.0;
-      vec2 q = p / max(u_haloAspect, vec2(0.15));
+      vec2 q = (p - u_haloCentro) / max(u_haloAspect, vec2(0.15));
       float d = length(q);
       return u_halo * (1.0 - smoothstep(0.55, 1.28, d));
     }

@@ -198,6 +198,9 @@ function montarMenu() {
     {
       label: 'Show',
       submenu: [
+        // A tecla fica com a tela (registerAccelerator: false): o menu só mostra o atalho e chama o mesmo salvar
+        { label: 'Salvar o show', accelerator: 'CmdOrCtrl+S', registerAccelerator: false, click: () => janela?.webContents.executeJavaScript('window.salvarShow?.()') },
+        { type: 'separator' },
         { label: 'Abrir telão', accelerator: 'CmdOrCtrl+Shift+P', click: () => abrirTelao() },
         { label: 'Tela do telão', submenu: screen.getAllDisplays().map((d, i) => ({
           label: `${i + 1} · ${d.label || 'Tela'} (${d.size.width} × ${d.size.height})`,

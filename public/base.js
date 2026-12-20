@@ -37,13 +37,19 @@ export async function carregar() {
   emitir('dados');
 }
 
-const pendentes = new Map();
+const pendentes = new Map(); // chave → timer
+const gravando = new Set();   // as gravações a caminho do servidor
 let salvando = 0;
+let falhou = false;
 /** Grava uma parte do show (com um respiro pra juntar várias mudanças seguidas). */
 export function salvar(chave, atraso = 300) {
   clearTimeout(pendentes.get(chave));
-  pendentes.set(chave, setTimeout(async () => {
-    pendentes.delete(chave);
+  pendentes.set(chave, setTimeout(() => gravarJa(chave), atraso));
+}
+function gravarJa(chave) {
+  clearTimeout(pendentes.get(chave));
+  pendentes.delete(chave);
+  const p = (async () => {
     const d = estado.dados;
     const corpo = chave === 'patch' ? d.patch
       : chave === 'cenas' ? { cenas: d.cenas }
@@ -55,11 +61,27 @@ export function salvar(chave, atraso = 300) {
       const r = await api('PUT', `/api/${chave}`, corpo);
       estado.versao = Math.max(estado.versao, r.versao);
     } catch (err) {
+      falhou = true;
       toast(`Não salvou: ${err.message}`, true);
     } finally {
       salvando--;
     }
-  }, atraso));
+  })();
+  gravando.add(p);
+  p.finally(() => gravando.delete(p));
+  return p;
+}
+
+/**
+ * ⌘S: grava já o que estava esperando o respiro, espera chegar no servidor e guarda uma cópia
+ * de segurança do show inteiro (na pasta do show, em copias/). Devolve o nome da cópia ou null.
+ */
+export async function salvarAgora() {
+  falhou = false;
+  for (const chave of [...pendentes.keys()]) gravarJa(chave);
+  await Promise.all([...gravando]);
+  if (falhou) return null;
+  try { return await api('POST', '/api/copia', {}); } catch (err) { toast(`Gravou, mas a cópia de segurança não: ${err.message}`, true); return null; }
 }
 export const temMudancaPendente = () => pendentes.size > 0 || salvando > 0;
 

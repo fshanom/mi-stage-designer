@@ -4,7 +4,7 @@ import './visual/catalogo.js';
 import './visual/letras.js';
 import { api, esc, toast } from './base.js';
 import { icone } from './icones.js';
-import { MOVIMENTOS, batidasDoLoop, completarVisual, limparVisual, mesmoVisual, nomeDoVisual, telaoEm } from './telao.js';
+import { LOGO_COM_LETRA, MOVIMENTOS, batidasDoLoop, completarVisual, limparVisual, mesmoVisual, nomeDoVisual, telaoEm } from './telao.js';
 
 const { SCENES, PALETTES } = globalThis.MI_CATALOGO;
 const L = globalThis.MI_LETRA;
@@ -225,6 +225,8 @@ export function htmlAjustar(v) {
       <label class="lt-campo">Logo <select class="campo sm" data-ajuste="logo">
         <option value="none">Sem logo</option><option value="cycle"${logo === 'cycle' ? ' selected' : ''}>Alternar</option>
         ${logos.map(l => `<option value="${esc(l.id)}"${logo === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      <label class="lt-campo" title="Onde fica a logo enquanto a letra da música está ligada">Com a letra <select class="campo sm" data-ajuste="logoLetra">
+        ${LOGO_COM_LETRA.map(([id, nome]) => `<option value="${id}"${(c.logoLetra || 'canto-ie') === id ? ' selected' : ''}>${esc(nome)}</option>`).join('')}</select></label>
       ${v.midia ? `<label class="lt-campo"><input type="checkbox" data-ajuste="cheia"${v.midia.cheia ? ' checked' : ''} /> Tela cheia</label>`
       : `<label class="lt-campo">Uma volta em <select class="campo sm" data-ajuste="loopBeats">${[...new Set([4, 8, 16, 32, 64, 128, c.loopBeats])].sort((a, b) => a - b).map(n => `<option value="${n}"${n === c.loopBeats ? ' selected' : ''}>${n} batidas</option>`).join('')}</select></label>`}
       ${v.midia ? '' : `<span class="lt-campo"><input class="campo sm" id="lt-nome-preset" maxlength="60" placeholder="Nome do preset" aria-label="Nome do preset" /><button class="btn fantasma sm" data-l="guardar-preset" title="Guarda esse visual pra usar em outras partes e músicas">Guardar preset</button></span>`}
@@ -265,7 +267,8 @@ export function comAjuste(v, campo, valor) {
   } else if (campo === 'logo') {
     if (['none', 'cycle'].includes(valor)) r.config.logoMode = valor;
     else Object.assign(r.config, { logoMode: 'single', activeLogoId: valor });
-  } else if (campo === 'cheia') r.midia.cheia = Boolean(valor);
+  } else if (campo === 'logoLetra') r.config = completarVisual({ ...r.config, logoLetra: String(valor) });
+  else if (campo === 'cheia') r.midia.cheia = Boolean(valor);
   else if (campo === 'escuro') r.midia.escuro = Number(valor);
   else if (campo === 'movimento') r.midia.movimento = String(valor);
   else if (campo === 'cena') r.midia.cena = Number(valor);
@@ -284,6 +287,221 @@ export function linhasDaLetra(m, mapa) {
     if (!L.marcado(tempos[i]?.inicio)) return null;
     const fim = Math.min(mapa.dur, L.fimDaLinha(tempos, i, mapa.dur));
     const texto = l.midia ? (l.midia.nome || 'Logo') : l.texto.replace(/\*/g, '');
-    return { qn: mapa.qnDe(tempos[i].inicio), fim: mapa.qnDe(fim), texto };
+    return { i, qn: mapa.qnDe(tempos[i].inicio), fim: mapa.qnDe(fim), texto, midia: Boolean(l.midia) };
   }).filter(x => x && x.fim > x.qn);
+}
+
+// ---------- Editar a letra pela linha do tempo ----------
+/** A ficha da letra da música (pra desfazer) ou null. */
+export const fichaDaLetra = m => { const f = letraDe(m); return f ? structuredClone(f) : null; };
+
+async function gravarLetra(ficha) {
+  const { musica } = await api('POST', '/visual/api/letras', ficha);
+  const i = bib.letras.findIndex(x => x.id === musica.id);
+  if (i >= 0) bib.letras[i] = musica; else bib.letras.push(musica);
+  // A prévia do telão relê a letra na hora (sozinha, ela relê a cada 2 s)
+  try { quadro?.contentWindow?.MI_LETRAS_UI?.recarregar?.(); } catch { /* prévia fechada */ }
+  return musica;
+}
+
+/** Tamanho e posição da frase i no telão: { tam, x, y } (1 e 0.5, 0.5 = o normal). */
+export function quadroDaLinha(m, i) {
+  const f = letraDe(m);
+  const t = f && L.realinhar(L.analisarTexto(f.texto), f.tempos)[i];
+  return { tam: 1, x: 0.5, y: 0.5, ...(t ? L.quadroDe(t) : {}) };
+}
+/** Muda tamanho e/ou posição de uma ou mais frases (índices). null volta ao normal. */
+export async function mudarQuadroDasLinhas(m, indices, campos) {
+  const f = letraDe(m);
+  if (!f) return null;
+  const tempos = L.realinhar(L.analisarTexto(f.texto), f.tempos).map(t => ({ ...t }));
+  for (const i of indices) {
+    const t = tempos[i];
+    if (!t) continue;
+    for (const [k, v] of Object.entries(campos)) {
+      if (v === null) delete t[k];
+      else t[k] = Math.round(v * 1000) / 1000;
+    }
+    const q = L.quadroDe(t); // o normal não fica guardado
+    delete t.tam; delete t.x; delete t.y;
+    Object.assign(t, q);
+  }
+  return gravarLetra({ ...f, tempos });
+}
+/** As frases com o mesmo texto (o refrão que se repete), pra mudar todas juntas. */
+export function frasesIguais(m, i) {
+  const f = letraDe(m);
+  const linhas = f ? L.analisarTexto(f.texto) : [];
+  const k = linhas[i]?.chave;
+  return k ? linhas.map((l, x) => (l.chave === k ? x : -1)).filter(x => x >= 0) : [i];
+}
+/** Volta a letra como estava (o ⌘Z da linha do tempo). */
+export const reporLetra = ficha => gravarLetra(ficha);
+
+/** A linha i e os vizinhos marcados, em segundos: pra arrastar sem passar por cima de ninguém. */
+export function limitesDaLinha(m, i, dur) {
+  const f = letraDe(m);
+  if (!f) return null;
+  const tempos = L.realinhar(L.analisarTexto(f.texto), f.tempos);
+  const t = tempos[i];
+  if (!L.marcado(t?.inicio)) return null;
+  const antes = tempos.filter((o, x) => x !== i && L.marcado(o.inicio) && o.inicio < t.inicio).map(o => o.inicio);
+  const depois = tempos.filter((o, x) => x !== i && L.marcado(o.inicio) && o.inicio > t.inicio).map(o => o.inicio);
+  return { inicio: t.inicio, fim: Math.min(dur, L.fimDaLinha(tempos, i, dur)), min: antes.length ? Math.max(...antes) : 0, max: depois.length ? Math.min(...depois) : dur };
+}
+
+/**
+ * Muda quando a linha i começa e/ou acaba (segundos). As palavras marcadas esticam junto,
+ * na mesma proporção, pra continuar caindo no canto.
+ */
+export async function mudarTempoDaLinha(m, i, { inicio, fim }, dur) {
+  const f = letraDe(m);
+  if (!f) return null;
+  const tempos = L.realinhar(L.analisarTexto(f.texto), f.tempos).map(t => ({ ...t }));
+  const t = tempos[i];
+  if (!t || !L.marcado(t.inicio)) return null;
+  const velhoIni = t.inicio;
+  const velhoFim = L.fimDaLinha(tempos, i, dur);
+  const novoIni = inicio ?? velhoIni;
+  const novoFim = fim ?? velhoFim;
+  if (!(novoFim > novoIni + 0.05)) return null;
+  if (Array.isArray(t.palavras) && t.palavras.every(L.marcado) && velhoFim > velhoIni) {
+    const k = (novoFim - novoIni) / (velhoFim - velhoIni);
+    t.palavras = t.palavras.map(p => Math.round((novoIni + (p - velhoIni) * k) * 1000) / 1000);
+  }
+  t.inicio = Math.round(novoIni * 1000) / 1000;
+  t.fim = Math.round(novoFim * 1000) / 1000;
+  return gravarLetra({ ...f, tempos });
+}
+
+/**
+ * Lâmina na letra: corta a frase i em duas no segundo `seg`. As palavras cantadas antes do corte
+ * ficam na primeira; as outras viram uma frase nova, logo abaixo no texto, começando no corte.
+ * Frase de uma palavra só: a palavra fica nos dois pedaços (como cortar um texto num editor de vídeo).
+ * Volta { a, b, repetiu } (os textos) ou { erro }.
+ */
+export async function cortarLinha(m, i, seg, dur) {
+  const f = letraDe(m);
+  const linhas = f && L.analisarTexto(f.texto);
+  const l = linhas?.[i];
+  if (!l) return { erro: 'Nada pra cortar aqui' };
+  if (l.midia) return { erro: 'É uma linha de logo ou imagem: não tem texto pra cortar' };
+  const tempos = L.realinhar(linhas, f.tempos).map(t => ({ ...t }));
+  const t = tempos[i];
+  const fim = Math.min(dur ?? Infinity, L.fimDaLinha(tempos, i, dur));
+  if (!L.marcado(t?.inicio) || !(seg > t.inicio + 0.05 && seg < fim - 0.05)) return { erro: 'Corta mais pra dentro da frase' };
+  // Quando cada palavra é cantada (a marcação, ou a estimativa pelas sílabas): o corte separa antes/depois
+  const quando = L.temposDasPalavras(l, t, fim);
+  const n = l.palavras.length;
+  const repetiu = n < 2;
+  let k = quando.findIndex(p => p >= seg - 0.02);
+  if (k < 0) k = n - 1;
+  k = repetiu ? 1 : Math.max(1, Math.min(n - 1, k));
+  const a = L.serializarLinha(l.palavras.slice(0, k));
+  const b = repetiu ? a : L.serializarLinha(l.palavras.slice(k));
+  const fonte = String(f.texto).split(/\r?\n/);
+  fonte.splice(l.fonteIdx, 1, a, b);
+  const texto = fonte.join('\n');
+  const novas = L.analisarTexto(texto);
+  const marcadas = Array.isArray(t.palavras) && t.palavras.length === n;
+  const quadro = L.quadroDe(t); // o tamanho e o lugar vão pros dois pedaços
+  // A da frente acaba no corte de verdade: apagando a de trás, ela não estica de volta
+  const primeira = { ...t, chave: novas[i].chave, fim: Math.round(seg * 1000) / 1000, palavras: marcadas ? t.palavras.slice(0, k) : null };
+  const segunda = { chave: novas[i + 1].chave, inicio: Math.round(seg * 1000) / 1000, fim: L.marcado(t.fim) ? t.fim : null, palavras: marcadas && !repetiu ? t.palavras.slice(k) : null, confianca: t.confianca ?? null, ...quadro };
+  const novosTempos = [...tempos.slice(0, i), primeira, segunda, ...tempos.slice(i + 1)];
+  await gravarLetra({ ...f, texto, tempos: novosTempos });
+  return { a: a.replace(/\*/g, ''), b: b.replace(/\*/g, ''), repetiu };
+}
+
+/** Copia a frase i: o texto como está escrito, quanto dura, as palavras marcadas e o tamanho/lugar. */
+export function copiarLinha(m, i, dur) {
+  const f = letraDe(m);
+  const linhas = f && L.analisarTexto(f.texto);
+  const l = linhas?.[i];
+  if (!l) return null;
+  const tempos = L.realinhar(linhas, f.tempos);
+  const t = tempos[i];
+  if (!L.marcado(t?.inicio)) return null;
+  const fim = Math.min(dur ?? Infinity, L.fimDaLinha(tempos, i, dur));
+  const marcadas = Array.isArray(t.palavras) && t.palavras.every(L.marcado);
+  return {
+    texto: String(f.texto).split(/\r?\n/)[l.fonteIdx].trim(),
+    nome: l.midia ? (l.midia.nome || 'Logo') : l.texto.replace(/\*/g, ''),
+    dur: Number.isFinite(fim) ? fim - t.inicio : 4,
+    palavras: marcadas ? t.palavras.map(p => p - t.inicio) : null,
+    quadro: L.quadroDe(t)
+  };
+}
+/** Cola a frase copiada começando no segundo `seg`: entra no texto logo depois da frase que vem antes. */
+export async function colarLinha(m, copia, seg, dur) {
+  const f = letraDe(m);
+  if (!f) return { erro: 'Essa música ainda não tem letra: cria na aba Letras' };
+  const linhas = L.analisarTexto(f.texto || '');
+  const tempos = L.realinhar(linhas, f.tempos || []).map(t => ({ ...t }));
+  let antes = -1;
+  tempos.forEach((t, x) => { if (L.marcado(t.inicio) && t.inicio <= seg + 0.01 && (antes < 0 || t.inicio >= tempos[antes].inicio)) antes = x; });
+  const fonte = String(f.texto || '').split(/\r?\n/);
+  const j = antes + 1; // índice da frase nova
+  const onde = antes >= 0 ? linhas[antes].fonteIdx + 1 : (linhas[0]?.fonteIdx ?? fonte.length);
+  fonte.splice(onde, 0, copia.texto);
+  const texto = fonte.join('\n');
+  const novas = L.analisarTexto(texto);
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const fim = Math.min(dur ?? Infinity, seg + copia.dur);
+  const novo = {
+    chave: novas[j]?.chave ?? null, inicio: r3(seg), fim: Number.isFinite(fim) ? r3(fim) : null,
+    palavras: copia.palavras ? copia.palavras.map(p => r3(seg + p)) : null, confianca: null, ...copia.quadro
+  };
+  // Colou por cima do fim da de antes: ela acaba onde a colada começa
+  const a = tempos[antes];
+  if (a && L.marcado(a.fim) && a.fim > seg) a.fim = r3(seg);
+  await gravarLetra({ ...f, texto, tempos: [...tempos.slice(0, j), novo, ...tempos.slice(j)] });
+  return { i: j };
+}
+
+/** Apaga a frase i da letra (o texto e o tempo dela). Volta o texto apagado. */
+export async function apagarLinha(m, i) {
+  const f = letraDe(m);
+  const linhas = f && L.analisarTexto(f.texto);
+  const l = linhas?.[i];
+  if (!l) return null;
+  const tempos = L.realinhar(linhas, f.tempos).map(t => ({ ...t }));
+  // Fica um vão no lugar dela (como num editor de vídeo): a frase de antes não estica pra cobrir
+  const t = tempos[i];
+  if (L.marcado(t?.inicio)) {
+    let antes = -1;
+    tempos.forEach((o, x) => { if (x !== i && L.marcado(o.inicio) && o.inicio < t.inicio && (antes < 0 || o.inicio > tempos[antes].inicio)) antes = x; });
+    const a = tempos[antes];
+    if (a && !(L.marcado(a.fim) && a.fim <= t.inicio)) a.fim = t.inicio;
+  }
+  const fonte = String(f.texto).split(/\r?\n/);
+  fonte.splice(l.fonteIdx, 1);
+  await gravarLetra({ ...f, texto: fonte.join('\n'), tempos: tempos.filter((_, x) => x !== i) });
+  return l.midia ? (l.midia.nome || 'Logo') : l.texto.replace(/\*/g, '');
+}
+
+/** O texto da linha i como está escrito (com * e ** dos destaques), pra editar. */
+export function textoCruDaLinha(m, i) {
+  const f = letraDe(m);
+  const l = f && L.analisarTexto(f.texto)[i];
+  return l ? String(f.texto).split(/\r?\n/)[l.fonteIdx].trim() : null;
+}
+/** Troca o texto da linha i; o tempo dela fica (as palavras, se o número de palavras não mudar). */
+export async function mudarTextoDaLinha(m, i, novo) {
+  const f = letraDe(m);
+  const linhas = f && L.analisarTexto(f.texto);
+  const l = linhas?.[i];
+  if (!l) return null;
+  const texto = String(novo || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!texto) return null;
+  const fonte = String(f.texto).split(/\r?\n/);
+  fonte[l.fonteIdx] = texto;
+  const antigos = L.realinhar(linhas, f.tempos);
+  const novas = L.analisarTexto(fonte.join('\n'));
+  // Mesma quantidade de linhas: a editada fica com o tempo dela, mesmo num refrão que se repete
+  // (casar pelo texto, aí, pegaria a repetição errada)
+  const tempos = novas.length === linhas.length
+    ? antigos.map((t, x) => (x === i ? { ...t, chave: novas[i].chave, palavras: t.palavras?.length === novas[i].palavras?.length ? t.palavras : null } : t))
+    : L.realinhar(novas, antigos);
+  return gravarLetra({ ...f, texto: fonte.join('\n'), tempos });
 }

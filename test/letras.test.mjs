@@ -94,3 +94,12 @@ test('biblioteca de mídia: envia, serve com Range, recusa formato e nome invál
     await fs.rm(tmp, { recursive: true, force: true });
   }
 });
+
+test('cada frase pode ter tamanho e lugar no telão; o normal não fica guardado', () => {
+  const linhas = L.analisarTexto('Um dois\nTrês quatro');
+  const tempos = L.realinhar(linhas, [{ chave: 'velha', inicio: 1, tam: 1.5, x: 0.2 }, { chave: 'outra', inicio: 3, tam: 1, x: 0.5, y: 9 }]);
+  assert.deepEqual(simples(L.linhaNoTempo(linhas, tempos, 1.5, 10).quadro), { tam: 1.5, x: 0.2, y: 0.5 }, 'mudou o texto e o quadro ficou');
+  assert.deepEqual(simples(L.linhaNoTempo(linhas, tempos, 3.5, 10).quadro), { tam: 1, x: 0.5, y: 1 }, 'fora da tela vira a borda');
+  assert.deepEqual(simples(L.quadroDe({ tam: 1, x: 0.5, y: 0.5 })), {});
+  assert.deepEqual(simples(L.quadroDe({ tam: 9 })), { tam: 3 });
+});

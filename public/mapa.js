@@ -195,8 +195,19 @@ export function textoMudancas(antes, depois) {
 /** Segundos de tolerância: os tempos são guardados em milésimos, e o cursor parado no marker tem que pegar a parte dele. */
 export const FOLGA_SEG = 0.002;
 
+// Entre as batidas: as frações que a grade usa (colcheia, semicolcheia, fusa e tercinas)
+const FRACOES = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' };
+/** "12.3" = compasso 12, tempo 3; fora da batida, com a fração dela: "12.3+½". */
 export function textoCompasso(mapa, qn) {
   const c = mapa.compassoEm(qn);
+  const b = mapa.barraEm(qn);
+  const resto = (qn - b.qn) * b.den / 4 - (c.tempo - 1); // 0..1 da batida
+  if (resto > 0.01 && resto < 0.99) {
+    for (const d of [2, 3, 4, 6, 8]) {
+      const k = Math.round(resto * d);
+      if (Math.abs(resto * d - k) < 0.03 && FRACOES[`${k}/${d}`]) return `${c.n}.${c.tempo}+${FRACOES[`${k}/${d}`]}`;
+    }
+  }
   return `${c.n}.${c.tempo}`;
 }
 

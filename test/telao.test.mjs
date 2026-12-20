@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { criarVisualVivo } from '../lib/visual-vivo.mjs';
 import { limparAjustes, limparMusicas } from '../lib/dados.mjs';
-import { batidasDoLoop, limparVisual, nomeDoVisual, telaoEm } from '../public/telao.js';
+import { batidasDoLoop, completarVisual, limparVisual, nomeDoVisual, telaoEm, transicaoNaEmenda } from '../public/telao.js';
 import { apagarTroca, limparParte, mudar, mover, porVisual } from '../public/editar-luz.js';
 import { mapaDa, mapaDaRegiao } from '../public/mapa.js';
 
@@ -200,4 +200,45 @@ test('transição do telão: só as conhecidas, e sobrevive ao disco', async () 
     { id: 'b', qn: 8, transicao: { tipo: 'nada' } }
   ] }] }).musicas[0];
   assert.deepEqual(m.telao.map(v => v.transicao || null), [{ tipo: 'glitch', batidas: 2 }, null]);
+});
+
+test('emenda: vale a entrada do trecho; sem ela, a saída do anterior (é assim que se sai pro preto ou pro vazio)', () => {
+  const lista = [
+    { id: '1', saida: { tipo: 'fade', batidas: 2 } },
+    { id: '2', preto: true },
+    { id: '3', transicao: { tipo: 'glitch', batidas: 1 } },
+    { id: '4', vazio: true }
+  ];
+  lista[2].saida = { tipo: 'flash', batidas: 1 };
+  assert.deepEqual(transicaoNaEmenda(lista, lista[1]), { tipo: 'fade', batidas: 2 }, 'pro preto: a saída do anterior');
+  assert.deepEqual(transicaoNaEmenda(lista, lista[2]), { tipo: 'glitch', batidas: 1 }, 'a entrada manda');
+  assert.deepEqual(transicaoNaEmenda(lista, lista[3]), { tipo: 'flash', batidas: 1 }, 'pro vazio também');
+  assert.equal(transicaoNaEmenda(lista, lista[0]), null);
+});
+
+test('saindo pro trecho vazio: a mensagem tem o id e a transição (a tela faz a saída)', () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'mi-telao-'));
+  const lista = [{ id: 'a', regiao: 'A', bpm: 120, telao: [
+    { id: '1', tempo: 0, qn: 0, ...visual(3), saida: { tipo: 'fade', batidas: 2 } },
+    { id: '2', tempo: 10, qn: 20, vazio: true }
+  ] }];
+  const vivo = criarVisualVivo({ pasta, presets: () => [], letras: () => [], autorizado: () => true, musicas: () => lista });
+  const msgs = [];
+  vivo.conectar({ on() {} }, { writeHead() {}, write: m => msgs.push(JSON.parse(m.slice(6))), end() {}, writableLength: 0 });
+  vivo.atualizar({ modo: 'auto', cena: 'c', cueIdx: 0, musica: 'a', musicaReaper: 'a', tempo: 11, ensaio: null, reaper: { tocando: true } }, { posicaoAgora: () => 0, regiaoEm: () => ({ nome: 'A' }) });
+  const t = msgs.at(-1).telao;
+  assert.equal(t.id, '2');
+  assert.equal(t.preto, false);
+  assert.equal(t.midia, null);
+  assert.equal(t.transicao.tipo, 'fade');
+  assert.ok(Math.abs(t.transicao.dur - 1) < 0.01, '2 batidas a 120 BPM = 1 s');
+  vivo.parar();
+  fs.rmSync(pasta, { recursive: true });
+});
+
+test('cada trecho escolhe onde fica a logo com a letra; o padrão é o canto de baixo à esquerda', () => {
+  assert.equal(completarVisual({}).logoLetra, 'canto-ie');
+  assert.equal(completarVisual({ logoLetra: 'canto-sd' }).logoLetra, 'canto-sd');
+  assert.equal(completarVisual({ logoLetra: 'meio' }).logoLetra, 'meio');
+  assert.equal(completarVisual({ logoLetra: 'qualquer' }).logoLetra, 'canto-ie');
 });

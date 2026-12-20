@@ -8,6 +8,12 @@ export const FAIXAS_VISUAL = {
   loopDuration: [0.1, 600], loopBeats: [1, 128]
 };
 const TEXTOS = ['paletteId', 'logoMode', 'activeLogoId', 'logoStyle', 'logoMotion', 'textTitle', 'textSub'];
+/** Onde fica a logo enquanto a letra está ligada: num canto (o selo), no meio (some quando entra a frase) ou nenhuma. */
+export const LOGO_COM_LETRA = [
+  ['canto-ie', 'Canto de baixo, à esquerda'], ['canto-id', 'Canto de baixo, à direita'],
+  ['canto-se', 'Canto de cima, à esquerda'], ['canto-sd', 'Canto de cima, à direita'],
+  ['meio', 'No meio (sai quando entra a frase)'], ['nenhuma', 'Sem logo']
+];
 export const CORES_VISUAL = ['bg', 'primary', 'secondary', 'accent', 'logo'];
 
 /** Todos os campos: o visual de uma parte não pode depender do que estava na tela antes. */
@@ -15,7 +21,7 @@ export const VISUAL_PADRAO = {
   scene: 0, symmetry: 0, density: 1, intensity: 1, haloStrength: 0.75, grain: 0.38, vignette: 0.45, logoScale: 0.56,
   loopDuration: 12, loopBeats: 32, syncBpm: true,
   paletteId: 'funeral', logoMode: 'single', activeLogoId: 'mi-horizontal', logoStyle: 'solid', logoMotion: 'breathe',
-  textTitle: '', textSub: '',
+  textTitle: '', textSub: '', logoLetra: 'canto-ie',
   colors: { bg: '#111314', primary: '#e8e3d1', secondary: '#6f6c64', accent: '#050606', logo: '#e8e3d1' }
 };
 
@@ -28,6 +34,7 @@ export function completarVisual(c) {
   for (const k of ['scene', 'symmetry', 'loopBeats']) r[k] = Math.round(r[k]);
   for (const k of TEXTOS) if (typeof c?.[k] === 'string') r[k] = c[k].slice(0, 200);
   if (typeof c?.syncBpm === 'boolean') r.syncBpm = c.syncBpm;
+  if (LOGO_COM_LETRA.some(([id]) => id === c?.logoLetra)) r.logoLetra = c.logoLetra;
   for (const k of CORES_VISUAL) if (/^#[0-9a-f]{6}$/i.test(c?.colors?.[k])) r.colors[k] = c.colors[k].toLowerCase();
   return r;
 }
@@ -95,10 +102,24 @@ export function nomeDoVisual(v, cenas = []) {
 
 /** A troca de telão que vale em t segundos (null = antes da primeira ou num trecho vazio). Vêm em ordem. */
 export function telaoEm(musica, t) {
+  const achado = trechoEm(musica, t);
+  return achado?.vazio ? null : achado;
+}
+/** O trecho que vale em t, mesmo o vazio (o visual da música). */
+export function trechoEm(musica, t) {
   let achado = null;
   for (const v of musica?.telao || []) {
     if (v.tempo > t + FOLGA_SEG) break;
     achado = v;
   }
-  return achado?.vazio ? null : achado;
+  return achado;
+}
+/**
+ * Como se entra num trecho: a entrada dele; sem ela, a saída do anterior
+ * (é assim que se sai pro preto ou pro vazio, que não costumam ter entrada).
+ */
+export function transicaoNaEmenda(lista, v) {
+  if (v?.transicao) return v.transicao;
+  const i = (lista || []).indexOf(v);
+  return i > 0 ? lista[i - 1].saida || null : null;
 }

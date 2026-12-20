@@ -179,6 +179,7 @@ export function cortar(m, lista, qn, juntas) {
     if (q - x.qn < MENOR_PEDACO - 1e-6 || fimDe(itens, x) - q < MENOR_PEDACO - 1e-6) continue;
     const { transicao: _semEntrada, ...resto } = x;
     const novo = { ...resto, id: novoId(), qn: q, preso: prender(mapa, q) };
+    if (x.saida) { const { saida: _sai, ...semSaida } = x; itens[itens.indexOf(x)] = semSaida; quem.add(semSaida); } // sai pelo pedaço de trás
     if (x.midia) { // vídeo e movimento da imagem seguem do ponto, sem recomeçar
       const inicio = (x.midia.inicio || 0) + mapa.segDe(q) - mapa.segDe(x.qn);
       novo.midia = { ...x.midia, inicio: Math.round(inicio * 1000) / 1000 };

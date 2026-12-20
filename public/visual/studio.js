@@ -40,6 +40,7 @@
     activeLogoId: null,
     logoStyle: 'solid',    // solid | original | plate | outline | invert
     logoMotion: 'breathe', // breathe | glitch | pulse | float | static
+    logoLetra: 'canto-ie', // com a letra: canto-ie | canto-id | canto-se | canto-sd | meio | nenhuma
     logoScale: 0.56,
     textTitle: '',
     textSub: '',
@@ -122,7 +123,7 @@
       'u_bg', 'u_primary', 'u_secondary', 'u_accent',
       'u_density', 'u_intensity', 'u_grain', 'u_vignette',
       'u_audio', 'u_bass', 'u_strobe',
-      'u_halo', 'u_haloAspect', 'u_grainSteps', 'u_beats'
+      'u_halo', 'u_haloAspect', 'u_haloCentro', 'u_grainSteps', 'u_beats'
     ].forEach(n => { U[n] = gl.getUniformLocation(program, n); });
 
     const scratch = document.createElement('canvas');
@@ -550,17 +551,20 @@
     return logoLibrary.find(l => l.id === 'mi-oval') || logoLibrary.find(l => /selo|oval/i.test(l.name)) || null;
   }
 
-  /** Selo MI no canto inferior esquerdo (guia, seção 5). */
+  /** Selo MI num canto (guia, seção 5: de baixo à esquerda); o trecho do telão escolhe o canto. */
   function desenharSelo(ctx, w, h, cfg, alpha) {
     const selo = seloDaBiblioteca();
-    if (!selo || alpha <= 0.001) return;
+    const lugar = String(cfg.logoLetra || 'canto-ie');
+    if (!selo || alpha <= 0.001 || !lugar.startsWith('canto-')) return;
     const minDim = Math.min(w, h);
     const sw = minDim * 0.13;
     const sh = sw / selo.aspect;
     const m = minDim * 0.055;
+    const x = lugar.endsWith('d') ? w - m - sw : m;
+    const y = lugar.includes('-s') ? m : h - m - sh;
     ctx.save();
     ctx.globalAlpha = alpha * 0.92;
-    ctx.drawImage(getTintedLogoCanvas(selo, cfg.colors.logo), m, h - m - sh, sw, sh);
+    ctx.drawImage(getTintedLogoCanvas(selo, cfg.colors.logo), x, y, sw, sh);
     ctx.restore();
   }
 
@@ -597,13 +601,19 @@
   function layoutLetra(ctx, w, h, est, tipografia) {
     const tp = tipografia || L().TIPOGRAFIA_PADRAO;
     const linha = L().aplicarCaixa(est.linha, tp.caixa);
-    const inicial = Math.min(w * 0.058, h * 0.1);
+    const q = est.quadro || { tam: 1, x: 0.5, y: 0.5 };
+    const inicial = Math.min(w * 0.058, h * 0.1) * q.tam;
     const lay = montarLinhas(ctx, linha.palavras, inicial, w * 0.86, tp);
     lay.palavras = linha.palavras;
     lay.tipografia = tp;
     lay.lh = lay.base * 1.2;
     lay.largura = Math.max(...lay.linhas.map(l => l.largura));
     lay.altura = lay.linhas.length * lay.lh;
+    // O centro da frase, sem deixar ela sair da tela (no canto, encosta na margem)
+    const mx = w * 0.04, my = h * 0.05;
+    lay.cx = Math.max(mx + lay.largura / 2, Math.min(w - mx - lay.largura / 2, q.x * w));
+    lay.cy = Math.max(my + lay.altura / 2, Math.min(h - my - lay.altura / 2, q.y * h));
+    if (lay.largura + 2 * mx > w) lay.cx = w / 2;
     return lay;
   }
 
@@ -647,12 +657,16 @@
     } else {
       const maxW = w * (midia.tipo === 'logo' ? 0.62 * Math.max(0.5, cfg.logoScale / 0.56) : 0.8);
       const maxH = h * (midia.tipo === 'logo' ? 0.5 * Math.max(0.5, cfg.logoScale / 0.56) : 0.74);
-      s = Math.min(maxW / nw, maxH / nh) * (0.94 + 0.06 * entrada);
+      s = Math.min(maxW / nw, maxH / nh) * (0.94 + 0.06 * entrada) * (est.quadro?.tam || 1);
     }
+    const dw = nw * s, dh = nh * s;
+    const q = midia.cheia ? { x: 0.5, y: 0.5 } : est.quadro || { x: 0.5, y: 0.5 };
     return {
       fonte,
-      dw: nw * s,
-      dh: nh * s,
+      dw,
+      dh,
+      cx: dw >= w ? w / 2 : Math.max(dw / 2, Math.min(w - dw / 2, q.x * w)),
+      cy: dh >= h ? h / 2 : Math.max(dh / 2, Math.min(h - dh / 2, q.y * h)),
       alpha: entrada * est.saida * letra.mix,
       escondeSelo: midia.cheia || midia.tipo === 'logo'
     };
@@ -662,7 +676,7 @@
     if (!q || q.alpha <= 0.002) return;
     ctx.save();
     ctx.globalAlpha = q.alpha;
-    ctx.drawImage(q.fonte, (w - q.dw) / 2, (h - q.dh) / 2, q.dw, q.dh);
+    ctx.drawImage(q.fonte, (q.cx ?? w / 2) - q.dw / 2, (q.cy ?? h / 2) - q.dh / 2, q.dw, q.dh);
     ctx.restore();
   }
 
@@ -676,7 +690,7 @@
     const alphaLinha = aEntrada * est.saida * letra.mix;
     if (alphaLinha <= 0.002) return;
     const subida = (1 - aEntrada) * base * 0.3;
-    const y0 = h * 0.5 - ((linhas.length - 1) * lh) / 2 + subida;
+    const y0 = (lay.cy ?? h * 0.5) - ((linhas.length - 1) * lh) / 2 + subida;
     const porPalavra = letra.estilo !== 'linha';
 
     ctx.save();
@@ -688,7 +702,7 @@
     ctx.shadowColor = cfg.colors.bg;
     ctx.shadowBlur = base * 0.35;
     linhas.forEach((ln, r) => {
-      let x = w * 0.5 - ln.largura / 2;
+      let x = (lay.cx ?? w * 0.5) - ln.largura / 2;
       const y = y0 + r * lh;
       ln.idx.forEach((k) => {
         const p = porPalavra ? easeOut(est.palavras[k] || 0) : 1;
@@ -946,7 +960,7 @@
     const hasText = Boolean(cfg.textTitle && cfg.textTitle.trim());
     let haloVal = (activeLogo || hasText) ? cfg.haloStrength : 0.0;
 
-    let haloAx = 0.42, haloAy = 0.24;
+    let haloAx = 0.42, haloAy = 0.24, haloCx = 0, haloCy = 0;
     if (activeLogo) {
       const base = 0.28 * (cfg.logoScale / 0.56);
       haloAx = Math.max(0.18, base * Math.sqrt(activeLogo.aspect));
@@ -962,9 +976,13 @@
     const midia = estLetra && estLetra.linha.midia ? estLetra.linha.midia : null;
     const layLetra = estLetra && !midia ? layoutLetra(pipe.ctx, w, h, estLetra, letra.tipografia) : null;
     const quadroMidia = midia ? medirMidia(w, h, cfg, letra, midia) : null;
-    if (mixLetra > 0) {
+    // "No meio": a logo grande continua entre as frases e sai só enquanto uma frase (ou imagem) está na tela
+    const logoNoMeio = cfg.logoLetra === 'meio';
+    const fraseNaTela = !estLetra ? 0 : quadroMidia ? (quadroMidia.alpha / Math.max(0.001, mixLetra)) : easeOut(estLetra.entrada) * estLetra.saida;
+    const mixRespiro = logoNoMeio ? mixLetra * fraseNaTela : mixLetra;
+    if (mixRespiro > 0) {
       const minDim = Math.min(w, h);
-      const bloco = layLetra || (quadroMidia && !midia.cheia ? { largura: quadroMidia.dw, altura: quadroMidia.dh } : null);
+      const bloco = layLetra || (quadroMidia && !midia.cheia ? { largura: quadroMidia.dw, altura: quadroMidia.dh, cx: quadroMidia.cx, cy: quadroMidia.cy } : null);
       if (bloco) {
         // Respiro só do tamanho do bloco de texto (ou da imagem): o resto da cena continua à vista
         const alvoX = Math.max(0.3, (bloco.largura / 2 / minDim + 0.03) / 0.62);
@@ -974,9 +992,15 @@
       }
       const hl = pipe.haloLetra || { x: 0.6, y: 0.2 };
       // A força segue o controle "Respiro atrás do logo e da letra" (aba Cena)
-      haloVal = haloVal + (cfg.haloStrength - haloVal) * mixLetra;
-      haloAx = haloAx + (hl.x - haloAx) * mixLetra;
-      haloAy = haloAy + (hl.y - haloAy) * mixLetra;
+      haloVal = haloVal + (cfg.haloStrength - haloVal) * mixRespiro;
+      haloAx = haloAx + (hl.x - haloAx) * mixRespiro;
+      haloAy = haloAy + (hl.y - haloAy) * mixRespiro;
+      // O respiro acompanha a frase (o shader conta y pra cima, em unidades do lado menor)
+      const alvoC = bloco && (layLetra || quadroMidia) ? { x: ((bloco.cx ?? w / 2) - w / 2) / minDim, y: (h / 2 - (bloco.cy ?? h / 2)) / minDim } : { x: 0, y: 0 };
+      const c0 = pipe.haloCentro || alvoC;
+      pipe.haloCentro = { x: c0.x + (alvoC.x - c0.x) * 0.25, y: c0.y + (alvoC.y - c0.y) * 0.25 };
+      haloCx = pipe.haloCentro.x * mixRespiro;
+      haloCy = pipe.haloCentro.y * mixRespiro;
     }
 
     const { gl, program, U } = pipe;
@@ -1000,6 +1024,7 @@
     gl.uniform1f(U.u_strobe, strobe);
     gl.uniform1f(U.u_halo, haloVal);
     gl.uniform2f(U.u_haloAspect, haloAx, haloAy);
+    gl.uniform2f(U.u_haloCentro, haloCx, haloCy);
     gl.uniform1f(U.u_grainSteps, Math.max(1, Math.round(cfg.loopDuration * 24)));
     // Batidas por volta (Pulso, Strobo…): no tempo da música, as do loop; solto, conta 120 BPM
     gl.uniform1f(U.u_beats, Math.max(1, Math.round(cfg.syncBpm ? cfg.loopBeats : cfg.loopDuration * 2)));
@@ -1020,7 +1045,7 @@
     pipe.ctx.globalAlpha = 1.0;
 
     if (fundo && !cenaPorCima) desenharFundo(pipe.ctx, w, h, cfg, fundo, mixLetra);
-    renderHeroComAlpha(pipe, w, h, phase, cfg, bass, 1 - mixLetra);
+    renderHeroComAlpha(pipe, w, h, phase, cfg, bass, 1 - (logoNoMeio ? mixLetra * fraseNaTela : mixLetra));
     if (mixLetra > 0.001) {
       const semSelo = quadroMidia && quadroMidia.escondeSelo ? quadroMidia.alpha : 0;
       desenharSelo(pipe.ctx, w, h, cfg, mixLetra * (1 - semSelo));
@@ -1136,7 +1161,9 @@
     const telao = window.MI_STAGE?.telao?.() || null; // a troca desta parte da música
     // Quanto do trecho já passou (a cena Carregando enche nesse ritmo); sem trecho, segue o loop
     state.progressoTrecho = telao && telao.dur > 0 ? Math.min(1, telao.t / telao.dur) : null;
-    state.blackoutAmount += ((state.blackout || telao?.preto ? 1 : 0) - state.blackoutAmount) * Math.min(1, dt * 8);
+    // O blackout do botão escurece suave; o preto da linha do tempo corta seco (sem a cena de baixo vazar).
+    // Pra entrar ou sair do preto com fade, é a transição do trecho que faz
+    state.blackoutAmount += ((state.blackout ? 1 : 0) - state.blackoutAmount) * Math.min(1, dt * 8);
     state.strobeAmount += ((state.strobeHeld ? 1 : 0) - state.strobeAmount) * Math.min(1, dt * 18);
 
     if (state.playing) {
@@ -1160,7 +1187,7 @@
       audio: state.audioEnergy,
       bass: state.bassEnergy,
       strobe: state.strobeAmount,
-      blackout: state.blackoutAmount
+      blackout: telao?.preto ? 1 : state.blackoutAmount
     }, letra, elFundo ? { el: elFundo, cheia: telao.midia.cheia, escuro: telao.midia.escuro, movimento: telao.midia.movimento, cena: telao.midia.cena, t: telao.t, batida: state.batida } : null);
     if (window.MI_MIDIAS) window.MI_MIDIAS.fimDoQuadro();
     if (transicao) desenharTransicao(livePipe.ctx, w, h, now);
@@ -1363,6 +1390,7 @@
       activeLogoId: state.activeLogoId,
       logoStyle: state.logoStyle,
       logoMotion: state.logoMotion,
+      logoLetra: state.logoLetra,
       logoScale: state.logoScale,
       textTitle: state.textTitle,
       textSub: state.textSub,
@@ -1567,6 +1595,9 @@
     document.querySelectorAll('[data-logomotion]').forEach(el => {
       el.classList.toggle('active', el.dataset.logomotion === state.logoMotion);
     });
+    document.querySelectorAll('[data-logoletra]').forEach(el => {
+      el.classList.toggle('active', el.dataset.logoletra === (state.logoLetra || 'canto-ie'));
+    });
     document.querySelectorAll('[data-dur]').forEach(el => {
       el.classList.toggle('active', Math.abs(Number(el.dataset.dur) - state.loopDuration) < 0.05);
     });
@@ -1738,6 +1769,9 @@
     });
     document.querySelectorAll('[data-logomotion]').forEach(b => {
       b.onclick = () => { state.logoMotion = b.dataset.logomotion; syncUI(); };
+    });
+    document.querySelectorAll('[data-logoletra]').forEach(b => {
+      b.onclick = () => { state.logoLetra = b.dataset.logoletra; syncUI(); };
     });
     document.querySelectorAll('[data-dur]').forEach(b => {
       b.onclick = () => { state.loopDuration = Number(b.dataset.dur); syncUI(); };

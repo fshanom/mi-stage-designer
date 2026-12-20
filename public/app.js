@@ -2,7 +2,7 @@
 // (palco, botoeira, barra ao vivo, abas) e os comandos (teclado, botões, MIDI).
 import {
   estado, ouvir, emitir, carregar, acao, toast, esc, montarTitulos,
-  cenaPorId, musicaPorId, digitando, temMudancaPendente
+  cenaPorId, musicaPorId, digitando, temMudancaPendente, salvarAgora
 } from './base.js';
 import { hidratarIcones } from './icones.js';
 import { foraDasTorres, limparPalco } from './torres.js';
@@ -246,6 +246,32 @@ function atualizarMidi() {
     n ? `MIDI: ${midiEstado.entradas.join(', ')}` : `MIDI: ${midiEstado.erro || 'nenhum controlador'}`);
 }
 ouvir('midi', atualizarMidi);
+
+// ---------- Salvar (⌘S) ----------
+// Cada mudança já grava sozinha num instante; o ⌘S grava na hora o que faltava e guarda uma cópia
+let salvandoShow = false;
+async function salvarShow() {
+  if (salvandoShow) return;
+  salvandoShow = true;
+  // Um campo ainda em edição (nome, número) entrega o valor antes
+  const campo = document.activeElement;
+  if (campo?.matches?.('input, textarea, select')) { campo.dispatchEvent(new Event('change', { bubbles: true })); campo.blur(); }
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const r = await salvarAgora();
+    if (r) toast(`Show salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${r.nova ? ' · cópia de segurança guardada' : ''}`);
+  } finally {
+    salvandoShow = false;
+  }
+}
+window.salvarShow = salvarShow; // o menu do app chama
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+    e.preventDefault(); // nada de "Salvar página como…"
+    e.stopImmediatePropagation();
+    if (!e.repeat) salvarShow();
+  }
+}, true);
 
 // ---------- Teclado ----------
 const segurando = new Set();
