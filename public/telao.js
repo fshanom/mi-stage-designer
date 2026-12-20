@@ -3,7 +3,7 @@
 import { FOLGA_SEG } from './mapa.js';
 
 export const FAIXAS_VISUAL = {
-  scene: [0, 15], symmetry: [0, 2], density: [0.1, 4], intensity: [0, 4],
+  scene: [0, 33], symmetry: [0, 2], density: [0.1, 4], intensity: [0, 4],
   haloStrength: [0, 2], grain: [0, 2], vignette: [0, 2], logoScale: [0.01, 3],
   loopDuration: [0.1, 600], loopBeats: [1, 128]
 };
@@ -60,10 +60,22 @@ export function limparVisual(v) {
       nome: arquivo, tipo: EH_VIDEO.test(arquivo) ? 'video' : 'imagem', cheia: v.midia.cheia !== false,
       escuro: Number.isFinite(escuro) ? Math.max(0, Math.min(1, escuro)) : 0.3,
       movimento: IDS_MOVIMENTO.includes(v.midia.movimento) ? v.midia.movimento : 'parado',
-      cena: Number.isFinite(Number(v.midia.cena)) ? Math.max(0, Math.min(1, Number(v.midia.cena))) : 0
+      cena: Number.isFinite(Number(v.midia.cena)) ? Math.max(0, Math.min(1, Number(v.midia.cena))) : 0,
+      // Cortado com a lâmina: o pedaço de depois continua daqui (segundos), não do começo do vídeo/movimento
+      ...(Number(v.midia.inicio) > 0 && Number.isFinite(Number(v.midia.inicio)) ? { inicio: Math.min(86400, Number(v.midia.inicio)) } : {})
     } : null,
     config: completarVisual(v?.config)
   };
+}
+
+/** Como um trecho do telão entra, vindo do anterior. 'corte' = troca seca (não é guardado). */
+export const TRANSICOES = [['corte', 'Corte seco'], ['fade', 'Fade'], ['glitch', 'Glitch'], ['varredura', 'Varredura'], ['flash', 'Flash']];
+export const DURACOES_TRANSICAO = [[0.5, '½ batida'], [1, '1 batida'], [2, '2 batidas'], [4, '1 compasso']];
+/** { tipo, batidas } ou null (corte seco). */
+export function limparTransicao(t) {
+  if (!t || !TRANSICOES.some(([id]) => id !== 'corte' && id === t.tipo)) return null;
+  const n = Number(t.batidas);
+  return { tipo: t.tipo, batidas: Number.isFinite(n) ? Math.max(0.25, Math.min(16, n)) : 1 };
 }
 
 /** Loop em batidas que dura perto do que o preset pedia em segundos (pra girar no tempo da música). */

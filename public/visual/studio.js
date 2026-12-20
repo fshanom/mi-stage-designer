@@ -122,7 +122,7 @@
       'u_bg', 'u_primary', 'u_secondary', 'u_accent',
       'u_density', 'u_intensity', 'u_grain', 'u_vignette',
       'u_audio', 'u_bass', 'u_strobe',
-      'u_halo', 'u_haloAspect', 'u_grainSteps'
+      'u_halo', 'u_haloAspect', 'u_grainSteps', 'u_beats'
     ].forEach(n => { U[n] = gl.getUniformLocation(program, n); });
 
     const scratch = document.createElement('canvas');
@@ -786,11 +786,145 @@
     ctx.restore();
   }
 
+  /**
+   * Cena Carregando: barra de blocos que vai de 0 a 100% no tamanho do trecho do telão (trecho curto,
+   * barra rápida). Fora da linha do tempo (aba Visual, miniatura) segue o loop.
+   */
+  function desenharCarregando(ctx, w, h, progresso, cfg) {
+    const p = Math.max(0, Math.min(1, progresso));
+    const minDim = Math.min(w, h);
+    const temLogo = cfg.logoMode !== 'none' || Boolean(cfg.textTitle && cfg.textTitle.trim());
+    const bw = Math.round(w * 0.56);
+    const bh = Math.max(8, Math.round(minDim * 0.055));
+    const x = Math.round((w - bw) / 2);
+    const y = Math.round(temLogo ? h * 0.72 : (h - bh) / 2);
+    const borda = Math.max(1, Math.round(minDim * 0.006));
+    const folga = Math.max(1, Math.round(minDim * 0.008));
+    const n = 24;
+    const dentroW = bw - 2 * (borda + folga);
+    const passo = dentroW / n;
+    const blocoW = passo * 0.78;
+    const cheios = p * n;
+    ctx.save();
+    // Moldura
+    ctx.strokeStyle = cfg.colors.primary;
+    ctx.lineWidth = borda;
+    ctx.strokeRect(x + borda / 2, y + borda / 2, bw - borda, bh - borda);
+    // Blocos: os cheios inteiros; o da vez pisca, já aceso na proporção do que falta pra ele
+    const bx = x + borda + folga;
+    const by = y + borda + folga;
+    const bhi = bh - 2 * (borda + folga);
+    const agora = performance.now() / 1000;
+    for (let i = 0; i < n; i++) {
+      if (i < Math.floor(cheios)) { ctx.globalAlpha = 1; }
+      else if (i === Math.floor(cheios) && p < 1) {
+        const parcial = cheios - i;
+        ctx.globalAlpha = 0.25 + 0.5 * parcial * (0.6 + 0.4 * Math.sin(agora * 14));
+      } else continue;
+      ctx.fillStyle = cfg.colors.primary;
+      ctx.fillRect(Math.round(bx + i * passo), by, Math.ceil(blocoW), bhi);
+    }
+    // Texto: CARREGANDO com reticências andando, e a porcentagem do lado
+    ctx.globalAlpha = 1;
+    const fonte = Math.max(9, Math.round(minDim * 0.042));
+    ctx.font = `900 ${fonte}px ${FONTE_TITULO}`;
+    ctx.fillStyle = cfg.colors.logo || cfg.colors.primary;
+    ctx.textBaseline = 'alphabetic';
+    const ty = y - Math.round(fonte * 0.55);
+    const pontos = p >= 1 ? '' : '.'.repeat(1 + (Math.floor(agora * 2.5) % 3));
+    ctx.textAlign = 'left';
+    ctx.fillText(p >= 1 ? 'PRONTO' : `CARREGANDO${pontos}`, x, ty);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.floor(p * 100)}%`, x + bw, ty);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Transições entre trechos do telão: na troca, o último quadro do anterior fica guardado e sai
+  // misturado com o novo (fade, glitch, varredura ou flash), no tempo que a linha do tempo pediu.
+  // ---------------------------------------------------------------------------
+  let transicao = null; // { tipo, dur, desde, antes: canvas, agora: canvas }
+  function iniciarTransicao({ tipo, dur }) {
+    const src = liveCanvas;
+    if (!src.width || !src.height) return;
+    const antes = document.createElement('canvas');
+    antes.width = src.width;
+    antes.height = src.height;
+    antes.getContext('2d').drawImage(src, 0, 0);
+    transicao = { tipo, dur: Math.max(0.05, Number(dur) || 0.5), desde: performance.now(), antes, agora: null };
+  }
+  function sorteio(semente) {
+    let a = semente >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function desenharTransicao(ctx, w, h, now) {
+    const t = transicao;
+    const k = (now - t.desde) / 1000 / t.dur;
+    if (k >= 1 || k < 0) { transicao = null; return; }
+    const antes = t.antes;
+    const cor = state.colors.primary;
+    ctx.save();
+    if (t.tipo === 'fade') {
+      ctx.globalAlpha = 1 - k;
+      ctx.drawImage(antes, 0, 0, w, h);
+    } else if (t.tipo === 'varredura') {
+      // O novo entra da esquerda pra direita, com uma linha de luz na frente
+      const e = k * k * (3 - 2 * k);
+      const x = e * w;
+      if (w - x > 0.5) ctx.drawImage(antes, (x / w) * antes.width, 0, antes.width * (1 - e), antes.height, x, 0, w - x, h);
+      ctx.fillStyle = cor;
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(x - w * 0.04, 0, w * 0.04, h);
+      ctx.globalAlpha = 1;
+      ctx.fillRect(x - Math.max(2, w * 0.004), 0, Math.max(2, w * 0.004), h);
+    } else if (t.tipo === 'flash') {
+      // Clareia o anterior até a cor cheia e abre no novo
+      const pico = 0.3;
+      if (k < pico) ctx.drawImage(antes, 0, 0, w, h);
+      ctx.globalAlpha = k < pico ? k / pico : 1 - (k - pico) / (1 - pico);
+      ctx.fillStyle = cor;
+      ctx.fillRect(0, 0, w, h);
+    } else if (t.tipo === 'glitch') {
+      // Fatias deslocadas, ora do anterior, ora do novo; blocos e linhas invertidos. Muda a cada 40 ms.
+      const agora = t.agora || (t.agora = document.createElement('canvas'));
+      if (agora.width !== w || agora.height !== h) { agora.width = w; agora.height = h; }
+      agora.getContext('2d').drawImage(ctx.canvas, 0, 0);
+      const r = sorteio(Math.floor(now / 40));
+      const forca = Math.sin(Math.PI * Math.min(1, k * 1.15));
+      if (r() < 1 - k) ctx.drawImage(antes, 0, 0, w, h);
+      const fatias = 5 + Math.floor(16 * forca);
+      for (let i = 0; i < fatias; i++) {
+        const y = r() * h;
+        const fh = (0.008 + r() * 0.09) * h;
+        const src = r() < 1 - k ? antes : agora;
+        const esc = src.height / h;
+        const dx = (r() - 0.5) * w * 0.3 * forca;
+        ctx.drawImage(src, 0, y * esc, src.width, fh * esc, dx, y, w, fh);
+        if (r() < 0.35) ctx.drawImage(src, 0, y * esc, src.width, fh * esc, dx - w * (0.01 + r() * 0.03) * forca, y, w, fh);
+      }
+      ctx.globalCompositeOperation = 'difference';
+      ctx.fillStyle = cor;
+      const blocos = Math.floor(7 * forca);
+      for (let i = 0; i < blocos; i++) ctx.fillRect(r() * w, r() * h, (0.04 + r() * 0.3) * w, (0.005 + r() * 0.05) * h);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.18 * forca;
+      ctx.fillStyle = '#000';
+      for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 2);
+    }
+    ctx.restore();
+  }
+
   /** Miniatura de um visual (pra linha do tempo escolher olhando). */
   let pipeMini = null;
   function miniatura(cfg) {
     pipeMini ||= createRenderPipeline(document.createElement('canvas'));
-    renderFrameToPipeline(pipeMini, 192, 108, 0.3, cfg);
+    // Pulso, Strobo, Tempestade e Blinder: a miniatura pega o clarão (no meio da volta a tela estaria apagada)
+    renderFrameToPipeline(pipeMini, 192, 108, [19, 21, 28, 30].includes(cfg.scene) ? 0 : 0.3, cfg);
     return pipeMini.canvas.toDataURL('image/jpeg', 0.8);
   }
 
@@ -867,6 +1001,8 @@
     gl.uniform1f(U.u_halo, haloVal);
     gl.uniform2f(U.u_haloAspect, haloAx, haloAy);
     gl.uniform1f(U.u_grainSteps, Math.max(1, Math.round(cfg.loopDuration * 24)));
+    // Batidas por volta (Pulso, Strobo…): no tempo da música, as do loop; solto, conta 120 BPM
+    gl.uniform1f(U.u_beats, Math.max(1, Math.round(cfg.syncBpm ? cfg.loopBeats : cfg.loopDuration * 2)));
 
     gl.drawArrays(gl.TRIANGLES, 0, 6);
 
@@ -879,6 +1015,7 @@
     pipe.ctx.globalAlpha = cenaPorCima || 1.0;
     pipe.ctx.drawImage(pipe.glCanvas, 0, 0, w, h);
     if (cfg.scene === 3) drawMuralWall(pipe.ctx, w, h, phase, cfg);
+    if (cfg.scene === 16) desenharCarregando(pipe.ctx, w, h, cfg.progressoTrecho ?? phase, cfg);
     pipe.ctx.globalCompositeOperation = 'source-over';
     pipe.ctx.globalAlpha = 1.0;
 
@@ -997,6 +1134,8 @@
     // Exportação tem pipeline próprio; a prévia e o telão continuam rodando.
 
     const telao = window.MI_STAGE?.telao?.() || null; // a troca desta parte da música
+    // Quanto do trecho já passou (a cena Carregando enche nesse ritmo); sem trecho, segue o loop
+    state.progressoTrecho = telao && telao.dur > 0 ? Math.min(1, telao.t / telao.dur) : null;
     state.blackoutAmount += ((state.blackout || telao?.preto ? 1 : 0) - state.blackoutAmount) * Math.min(1, dt * 8);
     state.strobeAmount += ((state.strobeHeld ? 1 : 0) - state.strobeAmount) * Math.min(1, dt * 18);
 
@@ -1024,6 +1163,7 @@
       blackout: state.blackoutAmount
     }, letra, elFundo ? { el: elFundo, cheia: telao.midia.cheia, escuro: telao.midia.escuro, movimento: telao.midia.movimento, cena: telao.midia.cena, t: telao.t, batida: state.batida } : null);
     if (window.MI_MIDIAS) window.MI_MIDIAS.fimDoQuadro();
+    if (transicao) desenharTransicao(livePipe.ctx, w, h, now);
 
     if (loopFillEl) loopFillEl.style.width = `${(state.phase * 100).toFixed(1)}%`;
     if (loopReadoutEl) {
@@ -1847,7 +1987,7 @@
   // Expose tiny debug hook
   window.MI_VISUAL_STUDIO = {
     state, logoLibrary, runExportList, snapshotConfig, showToast, syncUI,
-    renderQueue, renderQueueUI, SCENES, PALETTES, applyConfig, ingestLogo, miniatura
+    renderQueue, renderQueueUI, SCENES, PALETTES, applyConfig, ingestLogo, miniatura, iniciarTransicao
   };
 
   boot();

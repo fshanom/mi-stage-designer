@@ -48,7 +48,7 @@ test('telão apagado: o trecho fica com o visual da música até a próxima troc
 test('visual: limpa o que vem de fora e dá nome', () => {
   const v = limparVisual({ midia: { nome: '../../etc/passwd' }, config: { scene: 99, colors: { bg: 'url(x)' } } });
   assert.equal(v.midia, null);
-  assert.equal(v.config.scene, 15);
+  assert.equal(v.config.scene, 33); // a última: Filme velho
   assert.equal(v.config.colors.bg, '#111314');
   assert.equal(nomeDoVisual(limparVisual({ midia: { nome: 'clipe.mp4' } })), 'clipe');
   assert.equal(limparVisual({ midia: { nome: 'clipe.mp4' } }).midia.tipo, 'video');
@@ -77,6 +77,7 @@ test('telão ao vivo: segue a posição, volta ao repouso e a prévia não mexe 
   assert.equal(ver('a', 12).config.scene, 3);
   const m = ver('a', 23);
   assert.deepEqual([m.config.scene, m.telao.midia.nome, m.telao.t, m.midias], [5, 'x.mp4', 3, ['x.mp4']]);
+  assert.equal(m.telao.dur, 10, 'o trecho vai até a próxima troca (a barra do Carregando enche nisso)');
   assert.equal(ver('a', 31).telao.preto, true);
   assert.equal(ver('a', 12).config.scene, 3, 'voltar o cursor volta o telão');
   vivo.alterar({ preset: 'p' });
@@ -185,4 +186,18 @@ test('imagem do telão: movimento e cena por cima', () => {
   const ruim = limparVisual({ midia: { nome: 'capa.jpg', movimento: 'voar', cena: 7 } });
   assert.equal(ruim.midia.movimento, 'parado');
   assert.equal(ruim.midia.cena, 1);
+});
+
+test('transição do telão: só as conhecidas, e sobrevive ao disco', async () => {
+  const { limparTransicao } = await import('../public/telao.js');
+  const { limparMusicas } = await import('../lib/dados.mjs');
+  assert.equal(limparTransicao({ tipo: 'corte' }), null, 'corte seco não é guardado');
+  assert.equal(limparTransicao({ tipo: 'explodir' }), null);
+  assert.deepEqual(limparTransicao({ tipo: 'glitch' }), { tipo: 'glitch', batidas: 1 });
+  assert.deepEqual(limparTransicao({ tipo: 'fade', batidas: 99 }), { tipo: 'fade', batidas: 16 });
+  const m = limparMusicas({ musicas: [{ id: 'x', nome: 'X', bpm: 120, telao: [
+    { id: 'a', qn: 0, transicao: { tipo: 'glitch', batidas: 2 } },
+    { id: 'b', qn: 8, transicao: { tipo: 'nada' } }
+  ] }] }).musicas[0];
+  assert.deepEqual(m.telao.map(v => v.transicao || null), [{ tipo: 'glitch', batidas: 2 }, null]);
 });

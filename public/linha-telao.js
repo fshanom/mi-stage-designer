@@ -91,8 +91,12 @@ function escolhas(m, base) {
     }));
   }
   if (aba === 'cenas') return SCENES.map(s => ({ id: `cena:${s.id}`, visual: limparVisual({ config: { ...config, scene: s.id } }) }));
-  return bib.midias.map(x => ({ id: `midia:${x.nome}`, visual: limparVisual({ midia: { nome: x.nome, movimento: 'deriva' }, config: { ...base.config, logoMode: 'none' } }) }));
+  return bib.midias.map(x => ({ id: `midia:${x.nome}`, visual: visualDaMidia(base, x.nome) }));
 }
+/** Uma imagem ou um vídeo da biblioteca, com as cores do visual de base. */
+export const visualDaMidia = (base, nome) => limparVisual({ midia: { nome, movimento: 'deriva' }, config: { ...base.config, logoMode: 'none' } });
+/** Arquivo que o telão aceita (o servidor confere de novo). */
+export const midiaAceita = f => /\.(png|jpe?g|webp|gif|svg|mp4|mov|m4v|webm)$/i.test(f.name) || /^(image|video)\//.test(f.type);
 export function visualEscolhido(m, base, id) {
   if (id === 'preto') return limparVisual({ ...base, nome: '', preto: true });
   return escolhas(m, base).find(x => x.id === id)?.visual || null;
@@ -130,14 +134,78 @@ export function htmlEscolhas(m, base, atual) {
   </div>`;
 }
 
-export async function trazerMidia(arquivo) {
-  toast(`Trazendo ${arquivo.name}…`);
-  const r = await fetch('/visual/api/midias', { method: 'POST', headers: { 'x-nome': encodeURIComponent(arquivo.name) }, body: arquivo });
+const EH_VIDEO_ARQ = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
+
+/**
+ * Tenta abrir o vídeo aqui mesmo (o telão é este Chromium): toca? qual o tamanho e a duração?
+ * src: um File ou um endereço. Sem primeiro quadro em 8 s, conta como não tocável (ProRes, por exemplo).
+ */
+export function lerVideo(src) {
+  return new Promise(ok => {
+    const v = document.createElement('video');
+    const url = typeof src === 'string' ? src : URL.createObjectURL(src);
+    const fim = tocavel => {
+      clearTimeout(tm);
+      const r = { tocavel: tocavel && v.videoWidth > 0, largura: v.videoWidth, altura: v.videoHeight, dur: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0 };
+      if (typeof src !== 'string') URL.revokeObjectURL(url);
+      v.removeAttribute('src');
+      v.load();
+      ok(r);
+    };
+    const tm = setTimeout(() => fim(false), 8000);
+    v.muted = true;
+    v.preload = 'auto';
+    v.onloadeddata = () => fim(true);
+    v.onerror = () => fim(false);
+    v.src = url;
+  });
+}
+
+/** Por que converter esse vídeo (vai no aviso), ou '' se ele já serve pro telão. */
+function motivoDeConverter(arquivo, info) {
+  if (!info.tocavel) return 'esse formato não toca no telão';
+  if (info.largura > 1920 || info.altura > 1080) return `${info.largura}×${info.altura} é mais do que o telão precisa`;
+  if (info.dur && (arquivo.size * 8) / info.dur > 30e6) return 'pesado demais pro telão';
+  return '';
+}
+
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+
+/**
+ * Leva um arquivo pra biblioteca do show. Vídeo que não toca aqui ou que é pesado demais vira
+ * MP4 H.264 até 1080p no caminho. Devolve { id: 'midia:<nome>', dur } (dur em segundos; 0 se imagem).
+ */
+export async function importarMidia(arquivo) {
+  const video = EH_VIDEO_ARQ(arquivo);
+  const info = video ? await lerVideo(arquivo) : null;
+  const motivo = video ? motivoDeConverter(arquivo, info) : '';
+  toast(motivo ? `Enviando ${arquivo.name} pra converter (${motivo})…` : `Trazendo ${arquivo.name}…`);
+  const r = await fetch('/visual/api/midias', {
+    method: 'POST',
+    headers: { 'x-nome': encodeURIComponent(arquivo.name), ...(motivo ? { 'x-converter': '1' } : {}) },
+    body: arquivo
+  });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Não deu pra guardar o arquivo.');
-  bib.midias = d.midias;
-  return `midia:${d.midia.nome}`;
+  if (!d.conversao) {
+    bib.midias = d.midias;
+    return { id: `midia:${d.midia.nome}`, dur: info?.dur || 0 };
+  }
+  // Convertendo no servidor: acompanha (o aviso fica na tela enquanto isso)
+  for (;;) {
+    await espera(700);
+    const c = await api('GET', `/visual/api/midias/conversao/${d.conversao}`);
+    if (c.estado === 'erro') throw new Error(c.erro);
+    if (c.estado === 'pronto') {
+      bib.midias = c.midias;
+      const depois = await lerVideo(urlMidia(c.midia.nome));
+      toast(`${arquivo.name} convertido pra MP4`);
+      return { id: `midia:${c.midia.nome}`, dur: depois.dur };
+    }
+    toast(`Convertendo ${arquivo.name} pra MP4… ${Math.round(c.progresso * 100)}%`);
+  }
 }
+export const trazerMidia = async arquivo => (await importarMidia(arquivo)).id;
 export async function guardarPreset(nome, config) {
   bib.presets = (await api('POST', '/visual/api/presets', { name: nome, config })).presets;
 }
@@ -152,6 +220,7 @@ export function htmlAjustar(v) {
   const logo = c.logoMode === 'single' ? c.activeLogoId : c.logoMode;
   return `
     <div class="row quebra">${PALETTES.map(p => `<button class="lt-paleta${p.id === c.paletteId ? ' active' : ''}" data-l="paleta" data-v="${p.id}" title="${esc(p.name)}" aria-label="${esc(p.name)}"><i style="background:${p.bg}"></i><i style="background:${p.primary}"></i><i style="background:${p.secondary}"></i></button>`).join('')}</div>
+    <div class="row quebra lt-cores"><span class="lt-campo">Cores</span>${coresDoTrecho(v).map(([k, nome]) => `<label class="lt-cor" title="${nome}: clique pra escolher qualquer cor"><input type="color" data-ajuste="cor-${k}" value="${c.colors[k]}" aria-label="${nome}" /><span>${nome}</span></label>`).join('')}</div>
     <div class="row quebra">
       <label class="lt-campo">Logo <select class="campo sm" data-ajuste="logo">
         <option value="none">Sem logo</option><option value="cycle"${logo === 'cycle' ? ' selected' : ''}>Alternar</option>
@@ -164,9 +233,21 @@ export function htmlAjustar(v) {
       ${v.midia ? `<label class="lt-campo">Movimento <select class="campo sm" data-ajuste="movimento">${MOVIMENTOS.map(([id, nome]) => `<option value="${id}"${id === v.midia.movimento ? ' selected' : ''}>${nome}</option>`).join('')}</select></label>` : ''}
     </div>
     <div class="row quebra">
-      ${v.midia ? regua('cena', 'Cena por cima', 0, 1, v.midia.cena) + regua('escuro', 'Escurecer atrás da letra', 0, 1, v.midia.escuro) : FAIXAS.map(([k, n, a, b]) => regua(k, n, a, b, c[k])).join('')}
+      ${v.midia ? regua('cena', 'Cena por cima', 0, 1, v.midia.cena) + regua('escuro', 'Escurecer atrás da letra', 0, 1, v.midia.escuro) : (c.scene === COR_SOLIDA ? [] : FAIXAS).map(([k, n, a, b]) => regua(k, n, a, b, c[k])).join('')}
       ${c.logoMode === 'none' ? '' : regua('logoScale', 'Tamanho do logo', 0.2, 1.2, c.logoScale)}
     </div>`;
+}
+
+/** As cores que dá pra mudar uma a uma no trecho (além das paletas prontas). */
+const CORES_TRECHO = [['bg', 'Fundo'], ['primary', 'Principal'], ['secondary', 'Secundária'], ['accent', 'Destaque'], ['logo', 'Logo']];
+const COR_SOLIDA = 18;
+/** Só as cores que a cena usa (Cor sólida: uma cor só, chamada de Cor); o logo sempre. */
+function coresDoTrecho(v) {
+  const usadas = !v.midia && SCENES.find(s => s.id === v.config.scene)?.cores;
+  if (!usadas) return CORES_TRECHO;
+  const nomes = Object.fromEntries(CORES_TRECHO);
+  if (v.config.scene === COR_SOLIDA) nomes.primary = 'Cor';
+  return [...usadas, 'logo'].map(k => [k, nomes[k]]);
 }
 
 /** O visual com um ajuste aplicado. */
@@ -175,6 +256,12 @@ export function comAjuste(v, campo, valor) {
   if (campo === 'paleta') {
     const { id, bg, primary, secondary, accent, logo } = PALETTES.find(p => p.id === valor);
     Object.assign(r.config, { paletteId: id, colors: { bg, primary, secondary, accent, logo } });
+  } else if (campo.startsWith('cor-')) {
+    const k = campo.slice(4);
+    if (CORES_TRECHO.some(([x]) => x === k) && /^#[0-9a-f]{6}$/i.test(valor)) {
+      r.config.colors = { ...r.config.colors, [k]: String(valor).toLowerCase() };
+      r.config.paletteId = 'custom'; // não é mais nenhuma das paletas prontas
+    }
   } else if (campo === 'logo') {
     if (['none', 'cycle'].includes(valor)) r.config.logoMode = valor;
     else Object.assign(r.config, { logoMode: 'single', activeLogoId: valor });

@@ -1,13 +1,13 @@
 // A linha do tempo da música: partes, compassos e BPM do Reaper, com a luz, o telão e os acentos por cima.
 // Parado, o cursor mostra a luz daquele ponto no palco (prévia). Com o Reaper tocando, segue ele.
-import { estado, api, salvar, acao, esc, musicaPorId, cenaPorId, toast, digitando, emitir, ouvir } from './base.js';
+import { estado, api, salvar, acao, esc, musicaPorId, cenaPorId, toast, digitando, emitir, ouvir, novoId } from './base.js';
 import { icone } from './icones.js';
-import { corDaCena, formatarTempo } from './comum.js';
+import { CORES_LUZ, CORES_PALCO, camadaPadrao, corDaCena, formatarTempo } from './comum.js';
 import { htmlLerDoReaper } from './sincronizar.js';
 import { arred, mapaDa, tamanhoDe, textoCompasso } from './mapa.js';
-import { apagarNaParte, apagarTroca, ehVago, iguais, irmaos, limparParte, mover, mudar, porAcento, porCena, porTamanho, porVisual, tirar, trechoDaParte, vagoDe } from './editar-luz.js';
+import { cortar, porNoVazio, apagarNaParte, apagarTroca, apagarVarios, colar, copiar, copiarParte, ehVago, iguais, irmaos, limparParte, mover, moverBloco, moverVarios, mudar, porAcento, porCena, porTamanho, porVisual, tirar, trechoDaParte, vagoDe } from './editar-luz.js';
 import * as T from './linha-telao.js';
-import { limparVisual } from './telao.js';
+import { DURACOES_TRANSICAO, TRANSICOES, limparVisual, mesmoVisual } from './telao.js';
 import { comandoShow, podeControlar, semControle, uidDa } from './reaper.js';
 import { montarEditorDeCena } from './aba-cenas.js';
 
@@ -38,6 +38,10 @@ let meuAte = 0;         // logo depois de mexer aqui, a posição que chega do R
 let movidosVistos = 0;
 let alvo = null;        // com o Reaper tocando: o ponto clicado, pro Tocar daqui
 let vs = null;          // o VS foi tocado por aqui: { viu, parou }. O Espaço para ele; o show, só pausa
+let soltandoEm = null;  // arrastando um arquivo: o qn onde ele vai entrar (null = fora da faixa do telão)
+let marcados = null;    // vários selecionados (⌘-clique, Shift-clique ou laço): { lista: 'cues' | 'acentos', ids: Set }
+let copiado = null;     // { copia, texto }: o que o ⌘C guardou; serve em qualquer música
+let lamina = false;     // ferramenta de corte: clicar num trecho de luz ou telão corta ali (C liga e desliga)
 
 const $ = s => raiz.querySelector(s);
 const musica = () => musicaPorId(aberta);
@@ -66,6 +70,7 @@ export function abrirLinha(id, opcoes = {}) {
   alvo = null;
   if (!reaperTocando()) vs = null; // emendou na próxima: o Espaço continua parando
   desfazer = [];
+  marcados = null;
   if (estado.vivo?.ensaio && estado.vivo.ensaio.musica !== id) acao('ensaio'); // a prévia da outra sai do ar
   document.body.classList.add('linha-aberta');
   raiz.hidden = false;
@@ -78,6 +83,7 @@ export function abrirLinha(id, opcoes = {}) {
 export function fecharEdicao() {
   if (!aberta || !sel) return;
   sel = null;
+  marcados = null;
   alvo = null;
   previaAoClicar = false;
   if (estado.vivo?.ensaio && !estado.vivo.ensaio.tocando) acao('ensaio');
@@ -108,6 +114,7 @@ export function fecharLinha() {
   vs = null;
   sel = null;
   fecharCena();
+  fecharTelao();
   document.body.classList.remove('linha-aberta', 'show-editando');
   raiz.hidden = true;
   raiz.innerHTML = '';
@@ -133,6 +140,9 @@ function voltarUma() {
   if (!antes) { toast('Nada pra desfazer'); return; }
   const m = musica();
   [m.cues, m.acentos, m.telao] = JSON.parse(antes);
+  marcados = null;
+  // O que estava selecionado pode ter sumido (desfez um colar): a edição continua, na parte do cursor
+  if (sel && sel.tipo !== 'parte' && !itemSel()) sel = { tipo: 'parte', i: mapaAtual().parteEm(cursor).i };
   salvar('musicas', 150);
   desenhar();
 }
@@ -151,6 +161,8 @@ function irPara(qn, extra = {}) {
 }
 
 function aplicarCena(cena) {
+  const varios = marcados?.lista === 'cues' && itensMarcados();
+  if (varios) { editar(m => { for (const x of varios) { const y = m.cues.find(q => q.id === x.id); if (y) mudar(m, 'cues', y, { cena }, juntas); } }); return; }
   const item = itemSel();
   if (sel?.tipo === 'cues' && item) editar(m => mudar(m, 'cues', item, { cena }, juntas));
   else {
@@ -168,15 +180,15 @@ function telaoAtual() {
   const p = parteSel() || mapa.parteEm(itemSel()?.qn ?? cursor);
   return { item: m.telao.find(v => Math.abs(v.qn - p.qn) < 0.05) || null, qn: p.qn, base: T.visualEm(m, mapa, p.qn) };
 }
-async function aplicarVisual(id) {
+async function aplicarVisual(id, j = juntas) {
   const { item, qn, base } = telaoAtual();
   const visual = T.visualEscolhido(musica(), base, id);
   if (!visual) return;
-  editar(m => (item ? mudar(m, 'telao', item, visual, juntas) : porVisual(m, qn, visual, juntas)));
+  editar(m => (item ? mudar(m, 'telao', item, visual, j) : porVisual(m, qn, visual, j)));
 }
-function ajustarTelao(campo, valor) {
+function ajustarTelao(campo, valor, j = juntas) {
   const item = itemSel();
-  if (sel?.tipo === 'telao' && item) editar(m => mudar(m, 'telao', item, { ...T.comAjuste(item, campo, valor), nome: '' }, juntas));
+  if (sel?.tipo === 'telao' && item) editar(m => mudar(m, 'telao', item, { ...T.comAjuste(item, campo, valor), nome: '' }, j));
 }
 
 /** Tem luz (ou telão) no começo dessa parte? */
@@ -192,12 +204,146 @@ function apagarDaParte(lista) {
   editar(m => apagarNaParte(m, lista, p, juntas));
 }
 function apagarSel() {
+  const varios = itensMarcados();
+  if (varios) {
+    const { lista } = marcados;
+    const i = mapaAtual().parteEm(varios[0].qn).i;
+    editar(m => { apagarVarios(m, lista, varios, juntas); marcados = null; sel = { tipo: 'parte', i }; });
+    return;
+  }
   const item = itemSel();
   if (!item) { if (sel?.lista) apagarDaParte(sel.lista); return; }
   const { tipo } = sel;
   if (ehVago(item)) { toast('Esse trecho já está vazio'); return; }
   const i = mapaAtual().parteEm(item.qn).i;
   editar(m => { (tipo === 'acentos' ? tirar : apagarTroca)(m, tipo, item, juntas); sel = { tipo: 'parte', i }; });
+}
+
+// ---------- Vários de uma vez: selecionar, copiar, colar ----------
+const NOMES = { cues: ['luz', 'luzes'], acentos: ['acento', 'acentos'], telao: ['telão', 'telões'] };
+const contar = (n, lista) => `${n} ${NOMES[lista][n === 1 ? 0 : 1]}`;
+
+/** Os itens marcados que ainda existem (2 ou mais), ou null. */
+function itensMarcados() {
+  if (!marcados || !aberta) return null;
+  const itens = musica()[marcados.lista].filter(x => marcados.ids.has(x.id));
+  if (itens.length < 2) { marcados = null; return null; }
+  return itens;
+}
+const marcado = (lista, x) => Boolean(marcados?.lista === lista && marcados.ids.has(x.id));
+
+/** ⌘-clique soma ou tira; Shift-clique pega tudo entre o selecionado e esse. */
+function marcar(lista, item, faixa = false) {
+  const m = musica();
+  const mapa = mapaAtual();
+  // A âncora: o que está selecionado nessa faixa (a luz do começo de uma parte conta)
+  const ancora = sel?.tipo === lista ? itemSel()
+    : sel?.tipo === 'parte' && sel.lista === lista ? m[lista].find(x => Math.abs(x.qn - mapa.partes[sel.i]?.qn) < 0.05) : null;
+  const ids = marcados?.lista === lista ? new Set(marcados.ids) : new Set(ancora ? [ancora.id] : []);
+  if (faixa && ancora) {
+    const [de, ate] = [ancora.qn, item.qn].sort((a, b) => a - b);
+    for (const x of m[lista]) if (x.qn >= de - 0.01 && x.qn <= ate + 0.01) ids.add(x.id);
+  } else if (ids.has(item.id) && ids.size > 1) ids.delete(item.id);
+  else ids.add(item.id);
+  marcados = ids.size > 1 ? { lista, ids } : null;
+  sel = { tipo: lista, id: ids.has(item.id) ? item.id : [...ids][0] };
+  desenhar();
+}
+
+/** O que o ⌘C pega: os marcados, o item selecionado ou, com uma parte escolhida, a luz e os acentos dela. */
+function copiarSel() {
+  const m = musica();
+  const varios = itensMarcados();
+  const item = itemSel();
+  const parte = parteSel();
+  let copia = null;
+  let texto = '';
+  if (varios || (item && sel.tipo !== 'telao')) {
+    const lista = varios ? marcados.lista : sel.tipo;
+    const itens = varios || [item];
+    copia = copiar(m, { [lista]: itens });
+    texto = contar(itens.length, lista);
+  } else if (parte) {
+    copia = copiarParte(m, parte);
+    const n = copia?.acentos.length || 0;
+    texto = `a luz${n ? ` e ${contar(n, 'acentos')}` : ''} de ${parte.nome}`;
+  }
+  if (!copia) { toast('Nada pra copiar aqui'); return false; }
+  copiado = { copia, texto };
+  toast(`Copiado: ${texto}. Clica onde quer e aperta ⌘V`);
+  desenhar();
+  return true;
+}
+function recortarSel() {
+  const varios = itensMarcados();
+  if (!varios && !itemSel()) { toast('Recortar vale pra luz e acentos selecionados'); return; }
+  if (copiarSel()) apagarSel();
+}
+/** Cola no cursor (o começo da parte, se uma parte estiver escolhida) e deixa o colado selecionado. */
+function colarAqui() {
+  if (!copiado) { toast('Nada copiado ainda: seleciona e aperta ⌘C'); return; }
+  const mapa = mapaAtual();
+  const qn = parteSel() && copiado.copia.parte ? parteSel().qn : arred(cursor);
+  let ids = null;
+  editar(m => { ids = colar(m, qn, copiado.copia, juntas); });
+  const lista = ['acentos', 'cues', 'telao'].find(l => ids[l].length && !Object.entries(ids).some(([k, v]) => k !== l && v.length));
+  if (lista && ids[lista].length > 1) { marcados = { lista, ids: new Set(ids[lista]) }; sel = { tipo: lista, id: ids[lista][0] }; }
+  else if (lista) { marcados = null; sel = { tipo: lista, id: ids[lista][0] }; }
+  else { marcados = null; sel = { tipo: 'parte', i: mapa.parteEm(qn).i }; }
+  const n = juntas ? iguais(mapa, mapa.parteEm(qn)).length : 1;
+  toast(`Colado: ${copiado.texto}${n > 1 ? `, nas ${n} partes ${mapa.parteEm(qn).nome.replace(/[\s.#-]*\d+$/, '')}` : ''}`);
+  desenhar();
+}
+
+// ---------- Lâmina: cortar trechos de luz e de telão ----------
+function ligarLamina(liga = !lamina) {
+  lamina = liga;
+  raiz.classList.toggle('com-lamina', lamina);
+  raiz.querySelector('.lt-lamina-btn')?.classList.toggle('ligado', lamina);
+  raiz.querySelector('.lt-lamina-btn')?.setAttribute('aria-pressed', String(lamina));
+  if (!lamina) { const c = $('.lt-corte'); if (c) c.hidden = true; }
+  toast(lamina ? 'Lâmina: clica num trecho de luz ou de telão pra cortar ali (Shift: sem ímã · Esc sai)' : 'Lâmina desligada');
+}
+/** Corta a faixa (luz ou telão) em qn; o pedaço de depois fica selecionado. */
+function cortarEm(lista, qn) {
+  if (estado.vivo?.gravando) { toast('Gravando: desliga o Gravar pra editar'); return; }
+  const mapa = mapaAtual();
+  let id = null;
+  const m = musica();
+  lembrar(m);
+  id = cortar(m, lista, qn, juntas);
+  if (!id) { desfazer.pop(); toast(lista === 'cues' ? 'Nada pra cortar aqui: sem luz, ou bem na emenda' : 'Nada pra cortar aqui: é o visual da música (escolhe um visual pro trecho antes), ou bem na emenda'); return; }
+  salvar('musicas', 150);
+  marcados = null;
+  sel = { tipo: lista, id };
+  const n = irmaos(m, lista, m[lista].find(x => x.id === id), juntas).length;
+  toast(`${lista === 'cues' ? 'Luz cortada' : 'Telão cortado'} no compasso ${textoCompasso(mapa, qn)}${n > 1 ? `, nas ${n} partes iguais` : ''}`);
+  irPara(qn);
+  desenhar();
+}
+/** ⌘K: corta a luz e o telão no cursor, de uma vez. */
+function cortarNoCursor() {
+  if (estado.vivo?.gravando) { toast('Gravando: desliga o Gravar pra editar'); return; }
+  const qn = arred(tocandoAqui(estado.vivo) && alvo !== null ? alvo : cursor);
+  const m = musica();
+  lembrar(m);
+  const luz = cortar(m, 'cues', qn, juntas);
+  const tel = cortar(m, 'telao', qn, juntas);
+  if (!luz && !tel) { desfazer.pop(); toast('Nada pra cortar no cursor'); return; }
+  salvar('musicas', 150);
+  marcados = null;
+  sel = luz ? { tipo: 'cues', id: luz } : { tipo: 'telao', id: tel };
+  toast(`Cortado no compasso ${textoCompasso(mapaAtual(), qn)}: ${[luz && 'luz', tel && 'telão'].filter(Boolean).join(' e ')}`);
+  desenhar();
+}
+/** O trecho de antes é igual a esse (um corte da lâmina): dá pra juntar de volta. */
+function igualAoDeAntes(m, lista, item) {
+  const i = m[lista].indexOf(item);
+  const antes = i > 0 ? m[lista][i - 1] : null;
+  if (!antes || ehVago(antes) || ehVago(item)) return false;
+  if (lista === 'cues') return antes.cena === item.cena;
+  const sem = v => { const x = limparVisual(v); if (x.midia) delete x.midia.inicio; return x; };
+  return mesmoVisual(sem(antes), sem(item));
 }
 
 // ---------- Tamanho ----------
@@ -301,6 +447,7 @@ export function render() {
       <span class="cresce"></span>
       ${htmlLerDoReaper(esc(m.id))}
       <button class="btn secundario sm" data-l="gravar" title="Com o Reaper ou a prévia tocando: cada cena, flash, strobo ou blackout que você tocar entra na linha do tempo">${icone('circle-dot', 13)} Gravar</button>
+      <button class="btn fantasma sm icone-so lt-lamina-btn${lamina ? ' ligado' : ''}" data-l="lamina" title="Lâmina (C): clica num trecho de luz ou de telão pra cortar em dois ali · ⌘K corta os dois no cursor · Esc sai" aria-pressed="${lamina}">${icone('scissors', 14)}</button>
       <button class="btn fantasma sm icone-so" data-l="desfazer" title="Desfazer (⌘Z)">${icone('undo-2', 14)}</button>
       <button class="btn fantasma sm" data-l="zoom" data-v="0.5" title="Afastar">−</button>
       <button class="btn fantasma sm" data-l="caber" title="A música inteira na tela">Inteira</button>
@@ -316,15 +463,18 @@ export function render() {
       <div class="lt-rolo"><div class="lt-dentro">
         <div class="lt-faixa lt-regua" data-faixa="regua"></div>
         <div class="lt-faixa lt-partes" data-faixa="partes"></div>
-        <div class="lt-faixa lt-luz" data-faixa="luz" title="Clique duplo numa cena: editar a cena · no vazio: pôr luz"></div>
-        <div class="lt-faixa lt-luz lt-telao" data-faixa="telao" title="Clique duplo: trocar o telão nesse ponto"></div>
+        <div class="lt-faixa lt-luz" data-faixa="luz" title="Clique duplo numa cena: editar a cena · no vazio: criar uma cena nova ali"></div>
+        <div class="lt-faixa lt-luz lt-telao" data-faixa="telao" title="Clique duplo num trecho: editar · no vazio: criar um telão novo ali · solte aqui uma imagem ou um vídeo"></div>
         <div class="lt-faixa lt-acentos" data-faixa="acentos" title="Clique: põe o acento escolhido ao lado"></div>
         <div class="lt-faixa lt-letra" data-faixa="letra" title="Clique: abrir a letra dessa música"></div>
         <div class="lt-alvo" hidden></div>
+        <div class="lt-corte" hidden></div>
+        <div class="lt-soltar" hidden></div>
         <div class="lt-cursor" hidden></div>
       </div></div>
     </div>
     <div id="lt-inspetor" class="lt-inspetor"></div>`;
+  raiz.classList.toggle('com-lamina', lamina);
   desenhar();
   $('.lt-rolo').scrollLeft = rolagem;
 }
@@ -369,7 +519,8 @@ function desenhar() {
     <button class="lt-parte${q.marker ? '' : ' sem-marker'}${sel?.tipo === 'parte' && sel.i === q.i ? ' sel' : ''}" data-parte="${q.i}" style="left:${x(q.qn)}px;width:${x(q.fim - q.qn)}px" title="${esc(q.nome)}"><span>${esc(q.nome)}</span></button>`).join('');
 
   const item = itemSel();
-  const grupo = new Set(item ? irmaos(m, sel.tipo, item, juntas) : []);
+  const varios = itensMarcados();
+  const grupo = new Set((varios || (item ? [item] : [])).flatMap(x => irmaos(m, sel.tipo, x, juntas)));
   const primeira = m.cues[0]?.qn ?? mapa.qn;
   $('.lt-luz').innerHTML = (primeira > 0.05 ? `<span class="lt-vazio" style="left:0;width:${x(Math.min(primeira, mapa.qn))}px">Sem luz</span>` : '')
     + m.cues.map((q, i) => {
@@ -377,7 +528,7 @@ function desenhar() {
       const fim = Math.min(mapa.qn, m.cues[i + 1]?.qn ?? mapa.qn);
       if (fim <= q.qn) return '';
       const nome = c?.nome || (q.cena === null ? 'Sem luz' : 'Cena apagada');
-      return `<button class="lt-bloco${item === q ? ' sel' : grupo.has(q) ? ' irmao' : ''}${q.cena === null ? ' vago' : ''}" data-cue="${esc(q.id)}" style="left:${x(q.qn)}px;width:${x(fim - q.qn)}px;${q.cena === null ? '' : `background:${corDaCena(c)}`}" title="${esc(nome)} · compasso ${textoCompasso(mapa, q.qn)}"><span class="lt-pega" title="Arrastar o começo"></span><span class="lt-etiqueta">${esc(nome)}</span></button>`;
+      return `<button class="lt-bloco${item === q || marcado('cues', q) ? ' sel' : grupo.has(q) ? ' irmao' : ''}${q.cena === null ? ' vago' : ''}" data-cue="${esc(q.id)}" style="left:${x(q.qn)}px;width:${x(fim - q.qn)}px;${q.cena === null ? '' : `background:${corDaCena(c)}`}" title="${esc(nome)} · compasso ${textoCompasso(mapa, q.qn)}"><span class="lt-pega" title="Arrastar o começo"></span><span class="lt-etiqueta">${esc(nome)}</span></button>`;
     }).join('');
 
   const primeiroTelao = m.telao[0]?.qn ?? mapa.qn;
@@ -386,7 +537,8 @@ function desenhar() {
       const fim = Math.min(mapa.qn, m.telao[i + 1]?.qn ?? mapa.qn);
       if (fim <= v.qn) return '';
       const ic = T.iconeDe(v);
-      return `<button class="lt-bloco${item === v ? ' sel' : grupo.has(v) ? ' irmao' : ''}${v.vazio ? ' vago' : ''}" data-telao="${esc(v.id)}" style="left:${x(v.qn)}px;width:${x(fim - v.qn)}px;${v.vazio ? '' : esc(T.fundoDoBloco(v))}" title="${esc(T.nomeDe(v))} · compasso ${textoCompasso(mapa, v.qn)}"><span class="lt-pega" title="Arrastar o começo"></span><span class="lt-etiqueta">${ic ? `${icone(ic, 10)} ` : ''}${esc(T.nomeDe(v))}</span></button>`;
+      const entra = v.transicao && TRANSICOES.find(([id]) => id === v.transicao.tipo)?.[1];
+      return `<button class="lt-bloco${item === v ? ' sel' : grupo.has(v) ? ' irmao' : ''}${v.vazio ? ' vago' : ''}${entra ? ' com-trans' : ''}" data-telao="${esc(v.id)}" style="left:${x(v.qn)}px;width:${x(fim - v.qn)}px;${v.vazio ? '' : esc(T.fundoDoBloco(v))}" title="${esc(T.nomeDe(v))} · compasso ${textoCompasso(mapa, v.qn)}${entra ? ` · entra com ${entra}` : ''}${v.vazio ? '' : ' · arraste pra mover'}"><span class="lt-pega" title="${v.vazio || v.qn < 0.05 ? 'Arrastar o começo' : 'Arrastar o começo · clique duplo: transição'}"></span><span class="lt-etiqueta">${ic ? `${icone(ic, 10)} ` : ''}${esc(T.nomeDe(v))}</span></button>`;
     }).join('');
 
   const linhas = T.linhasDaLetra(m, mapa);
@@ -395,8 +547,11 @@ function desenhar() {
     : '<span class="lt-vazio">Sem letra marcada: clica pra abrir a aba Letras</span>';
   raiz.querySelectorAll('.lt-pincel button').forEach(b => b.classList.toggle('active', b.dataset.v === pincel));
 
-  $('.lt-acentos').innerHTML = m.acentos.filter(a => a.qn < mapa.qn).map(a => `
-    <button class="lt-acento ${a.tipo}${item === a ? ' sel' : grupo.has(a) ? ' irmao' : ''}" data-acento="${esc(a.id)}" style="left:${x(a.qn)}px;width:${Math.max(16, a.dur * p).toFixed(1)}px" title="${ACENTOS[a.tipo].nome} · compasso ${textoCompasso(mapa, a.qn)}">${icone(ACENTOS[a.tipo].icone, 12)}</button>`).join('');
+  $('.lt-acentos').innerHTML = m.acentos.filter(a => a.qn < mapa.qn).map(a => {
+    const cor = corDoAcento(a);
+    const deQue = a.tipo === 'blackout' ? '' : a.cena && cenaPorId(a.cena) ? ` · cena ${cenaPorId(a.cena).nome}` : a.cor ? ' · cor própria' : '';
+    return `<button class="lt-acento ${a.tipo}${cor ? ' com-cor' : ''}${item === a || marcado('acentos', a) ? ' sel' : grupo.has(a) ? ' irmao' : ''}" data-acento="${esc(a.id)}" style="left:${x(a.qn)}px;width:${Math.max(16, a.dur * p).toFixed(1)}px${cor ? `;--cor-acento:${cor}` : ''}" title="${ACENTOS[a.tipo].nome}${esc(deQue)} · compasso ${textoCompasso(mapa, a.qn)}">${icone(ACENTOS[a.tipo].icone, 12)}</button>`;
+  }).join('');
 
   inspetor(m, mapa);
   moverCursor(estado.vivo);
@@ -407,6 +562,8 @@ function inspetor(m, mapa) {
   if (sel && sel.tipo !== 'parte' && !item) sel = null;
   document.body.classList.toggle('show-editando', Boolean(sel));
   if (!sel) { $('#lt-inspetor').innerHTML = ''; return; }
+  const varios = itensMarcados();
+  if (varios) { inspetorVarios(m, mapa, varios); return; }
   const parte = parteSel() || mapa.parteEm(item ? item.qn : cursor);
   const irmas = iguais(mapa, parte).length;
   const onde = item ? ` no compasso ${textoCompasso(mapa, item.qn)}` : '';
@@ -431,10 +588,13 @@ function inspetor(m, mapa) {
       <strong class="lt-titulo">${esc(titulo)}</strong><span class="dica">${esc(detalhe)}</span>
       <span class="cresce"></span>
       <button class="btn fantasma sm" data-l="fechar-edicao" title="Volta pra operação (Esc)">${icone('x', 13)} Fechar edição</button>
+      ${htmlCopiarColar(Boolean(item && sel.tipo !== 'telao') || !item)}
+      ${sel.tipo !== 'acentos' ? `<button class="btn fantasma sm" data-l="cortar-cursor" title="Corta a luz e o telão no cursor (⌘K). Pra cortar com o mouse, liga a lâmina (C)">${icone('scissors', 13)} <span class="lt-longo">Cortar no cursor</span></button>` : ''}
       ${irmas > 1 ? `<label class="lt-juntas"><input type="checkbox" data-l="juntas"${juntas ? ' checked' : ''} /> Valer pras ${irmas} partes “${esc(parte.nome.replace(/[\s.#-]*\d+$/, '') || parte.nome)}”</label>` : ''}
       ${item ? `
         <button class="btn fantasma sm icone-so" data-l="empurrar" data-v="-1" title="Uma batida antes">${icone('chevron-left', 14)}</button>
         <button class="btn fantasma sm icone-so" data-l="empurrar" data-v="1" title="Uma batida depois">${icone('chevron-right', 14)}</button>
+        ${sel.tipo !== 'acentos' && igualAoDeAntes(m, sel.tipo, item) ? `<button class="btn fantasma sm" data-l="juntar" title="Desfaz o corte: o pedaço de antes continua até a próxima troca">Juntar com o de antes</button>` : ''}
         ${ehVago(item) ? `<button class="btn fantasma sm" data-l="juntar" title="Tira o espaço vazio: o que vem antes continua até a próxima troca">Continuar ${sel.tipo === 'cues' ? 'a luz' : 'o telão'} de antes</button>`
       : `<button class="btn perigo sm" data-l="apagar" title="Apagar (Delete)${sel.tipo === 'acentos' ? '' : ': fica um espaço vazio'}">${icone('trash', 13)} Apagar</button>`}`
       : `<button class="btn perigo sm" data-l="limpar" title="Deixa essa parte vazia: sem luz, telão nem acentos">${icone('trash', 13)} Limpar</button>`}
@@ -445,7 +605,8 @@ function inspetor(m, mapa) {
         <span class="lt-sep"></span>
         ${duracoes.map(([d, nome]) => `<button class="chip-btn${Math.abs(d - item.dur) < 0.01 ? ' active' : ''}" data-l="dur" data-v="${d}">${nome}</button>`).join('')}
         <span class="lt-sep"></span>${htmlTamanho(m, mapa, 'acentos', item)}
-      </div>` : `
+      </div>
+      ${htmlLuzDoAcento([item])}` : `
       <div class="lt-colunas${item ? ` so-${sel.tipo}` : ''}">
       <div class="lt-col lt-col-luz"><div class="row"><strong>Luz</strong>${luzAqui ? htmlTamanho(m, mapa, 'cues', luzAqui) : `<span class="dica">${seguida}</span>`}<span class="cresce"></span>
         ${!item && temNaParte(m, 'cues', parte) ? `<button class="btn fantasma sm icone-so" data-l="apagar-trecho" data-v="cues" title="Apagar só a luz daqui: fica um espaço vazio" aria-label="Apagar só a luz">${icone('trash', 13)}</button>` : ''}
@@ -456,9 +617,10 @@ function inspetor(m, mapa) {
       <div class="lt-col lt-col-telao"><div class="row"><strong>Telão</strong>${T.htmlAbas()}${sel.tipo === 'telao' ? htmlTamanho(m, mapa, 'telao', item) : `<span class="dica">${telaoSeguido}</span>`}<span class="cresce"></span>
         ${!item && temNaParte(m, 'telao', parte) ? `<button class="btn fantasma sm icone-so" data-l="apagar-trecho" data-v="telao" title="Apagar só o telão daqui: fica o visual da música" aria-label="Apagar só o telão">${icone('trash', 13)}</button>` : ''}
         ${item ? '' : `<button class="btn fantasma sm" data-l="telao-aqui" title="Começa outro visual na batida do cursor">${icone('plus', 13)} <span class="lt-longo">Trocar no cursor</span></button>
+        ${telao.item && !telao.item.vazio && telao.item.qn > 0.05 ? `<button class="btn fantasma sm" data-l="abrir-entrada" title="Como esse trecho entra (abre a transição)">${icone('sparkles', 13)} <span class="lt-longo">${esc(TRANSICOES.find(([id]) => id === (telao.item.transicao?.tipo || 'corte'))?.[1] || 'Transição')}</span></button>` : ''}
         ${telao.item && !telao.item.vazio ? `<button class="btn secundario sm" data-l="ajustar" title="Cores, logo, velocidade">${icone('sliders-horizontal', 13)} <span class="lt-longo">Ajustar</span></button>` : ''}`}</div>
         ${T.htmlEscolhas(m, telao.base, telao.item?.vazio ? null : telao.item)}</div>
-      ${sel.tipo === 'telao' && !item.vazio ? `<div class="lt-col lt-col-ajustes">${T.htmlAjustar(item)}</div>` : ''}
+      ${sel.tipo === 'telao' && !item.vazio ? `<div class="lt-col lt-col-ajustes"><div class="lt-entrada">${htmlEntrada(item, 'data-l')}</div>${T.htmlAjustar(item)}</div>` : ''}
       </div>`}`;
   const minis = $('.lt-minis');
   if (minis) {
@@ -469,6 +631,77 @@ function inspetor(m, mapa) {
     if (onde !== minisEm && ativa) minis.scrollLeft = ativa.offsetLeft - minis.offsetLeft - minis.clientWidth / 2 + 52;
     minisEm = onde;
   }
+}
+
+// ---------- A luz do acento: flash e strobo com a cor ou a cena de cada um ----------
+/** Cor que aparece no bloco do acento (null = a padrão, dos Ajustes). */
+function corDoAcento(a) {
+  if (a.tipo === 'blackout') return null;
+  if (a.cor) return a.cor;
+  const c = a.cena && cenaPorId(a.cena);
+  return c ? corDaCena(c) : null;
+}
+function htmlLuzDoAcento(itens) {
+  const comLuz = itens.filter(a => a.tipo !== 'blackout');
+  if (!comLuz.length) return '<p class="dica">Blackout apaga tudo: não tem cor. Flash e strobo podem ter a cor ou a cena deles.</p>';
+  const so = valores => (new Set(valores).size === 1 ? valores[0] : null);
+  const cor = so(comLuz.map(a => a.cor || ''));
+  const cena = so(comLuz.map(a => a.cena || ''));
+  const corFlash = estado.dados.ajustes?.corFlash || '#e8e3d1';
+  const paleta = [...CORES_LUZ.filter(c => c.hex !== '#000000'), ...CORES_PALCO, ...(estado.dados.cores || [])];
+  const tipos = new Set(comLuz.map(a => a.tipo));
+  return `<div class="lt-luz-acento">
+    <div class="row quebra"><span class="lt-campo">Cor do efeito</span>
+      <button class="chip-btn${cor === '' && cena === '' ? ' active' : ''}" data-l="acento-luz" data-v="" title="A cor do flash dos Ajustes"><span class="bolinha" style="background:${corFlash}"></span>Padrão</button>
+      <span class="lt-swatches">${paleta.map(c => `<button class="swatch${cor === c.hex ? ' active' : ''}" style="background:${c.hex}" title="${esc(c.nome)}" aria-label="${esc(c.nome)}" data-l="acento-luz" data-v="cor:${c.hex}"></button>`).join('')}</span>
+      <label class="lt-cor" title="Qualquer cor"><input type="color" data-l="acento-cor-livre" value="${cor || corFlash}" aria-label="Outra cor" /><span>Outra</span></label>
+    </div>
+    <div class="row quebra"><span class="lt-campo">Ou uma cena</span>
+      <div class="chips lt-cenas">${estado.dados.cenas.map(c => `<button class="chip-btn${cena === c.id ? ' active' : ''}" data-l="acento-luz" data-v="cena:${esc(c.id)}" title="${tipos.has('strobo') ? 'O strobo pisca essa cena' : 'O flash acende nessa cena e se desfaz'}"><span class="bolinha" style="background:${corDaCena(c)}"></span>${esc(c.nome)}</button>`).join('') || '<span class="dica">Nenhuma cena ainda.</span>'}</div>
+    </div>
+    <p class="dica">${tipos.has('flash') ? 'Flash: acende nisso e se desfaz na luz que está no ar. ' : ''}${tipos.has('strobo') ? 'Strobo: pisca entre isso e o escuro. ' : ''}Copiar e colar leva junto.</p>
+  </div>`;
+}
+/** v: '' (padrão) | 'cor:#rrggbb' | 'cena:<id>'. Vale pro acento selecionado ou pros marcados (blackout fica de fora). */
+function aplicarLuzAcento(v) {
+  const campos = { cor: undefined, cena: undefined };
+  if (v.startsWith('cor:') && /^#[0-9a-f]{6}$/i.test(v.slice(4))) campos.cor = v.slice(4).toLowerCase();
+  else if (v.startsWith('cena:')) campos.cena = v.slice(5);
+  const item = itemSel();
+  const alvos = (marcados?.lista === 'acentos' && itensMarcados()) || (sel?.tipo === 'acentos' && item ? [item] : []);
+  if (!alvos.some(a => a.tipo !== 'blackout')) return;
+  editar(m => { for (const x of alvos) { const y = m.acentos.find(a => a.id === x.id); if (y && y.tipo !== 'blackout') mudar(m, 'acentos', y, campos, juntas); } });
+}
+
+/** Copiar / Colar no alto do painel. Com nada copiado, só o Copiar. */
+function htmlCopiarColar(podeCopiar) {
+  return `${podeCopiar ? `<button class="btn fantasma sm" data-l="copiar" title="Copiar (⌘C). Com uma parte escolhida: a luz e os acentos dela. ⌘-clique ou Shift-clique pega vários">${icone('copy', 13)} <span class="lt-longo">Copiar</span></button>` : ''}
+    ${copiado ? `<button class="btn secundario sm" data-l="colar" title="Colar no cursor (⌘V): ${esc(copiado.texto)}">${icone('clipboard', 13)} <span class="lt-longo">Colar</span></button>` : ''}`;
+}
+
+/** O painel com vários selecionados: copiar, recortar, apagar e mudar todos juntos. */
+function inspetorVarios(m, mapa, itens) {
+  const { lista } = marcados;
+  const partes = [...new Set(itens.map(x => mapa.parteEm(x.qn).nome))];
+  const p0 = mapa.parteEm(itens[0].qn);
+  const irmas = iguais(mapa, p0).length;
+  const tipos = new Set(itens.map(x => x.tipo));
+  const cenas = new Set(itens.map(x => x.cena));
+  $('#lt-inspetor').innerHTML = `
+    <div class="row quebra">
+      <strong class="lt-titulo">${contar(itens.length, lista)} selecionad${lista === 'cues' ? 'as' : 'os'}</strong>
+      <span class="dica">${esc(partes.slice(0, 3).join(', '))}${partes.length > 3 ? '…' : ''} · compassos ${textoCompasso(mapa, itens[0].qn)} a ${textoCompasso(mapa, itens.at(-1).qn)}</span>
+      <span class="cresce"></span>
+      <button class="btn fantasma sm" data-l="desmarcar" title="Volta a um só (Esc)">${icone('x', 13)} Desmarcar</button>
+      ${irmas > 1 ? `<label class="lt-juntas"><input type="checkbox" data-l="juntas"${juntas ? ' checked' : ''} /> Valer pras ${irmas} partes “${esc(p0.nome.replace(/[\s.#-]*\d+$/, '') || p0.nome)}”</label>` : ''}
+      <button class="btn secundario sm" data-l="copiar" title="Copiar (⌘C): depois clica noutro lugar e aperta ⌘V">${icone('copy', 13)} Copiar</button>
+      <button class="btn fantasma sm" data-l="recortar" title="Recortar (⌘X): copia e tira daqui, pra colar noutro lugar">Recortar</button>
+      ${copiado ? `<button class="btn fantasma sm" data-l="colar" title="Colar no cursor (⌘V): ${esc(copiado.texto)}">${icone('clipboard', 13)} Colar</button>` : ''}
+      <button class="btn perigo sm" data-l="apagar" title="Apagar todos (Delete)">${icone('trash', 13)} Apagar</button>
+    </div>
+    ${lista === 'acentos' ? `<div class="chips">${Object.entries(ACENTOS).map(([k, a]) => `<button class="chip-btn${tipos.size === 1 && tipos.has(k) ? ' active' : ''}" data-l="tipo" data-v="${k}">Todos ${a.nome}</button>`).join('')}</div>${htmlLuzDoAcento(itens)}`
+    : `<div class="chips lt-cenas">${estado.dados.cenas.map(c => `<button class="chip-btn${cenas.size === 1 && cenas.has(c.id) ? ' active' : ''}" data-l="cena" data-v="${esc(c.id)}"><span class="bolinha" style="background:${corDaCena(c)}"></span>${esc(c.nome)}</button>`).join('')}</div>`}
+    <p class="dica">⌘-clique soma ou tira · Shift-clique pega o intervalo · arraste no vazio da faixa pra laçar${lista === 'acentos' ? ' · arraste um deles pra mover todos' : ''}</p>`;
 }
 
 function moverCursor(v, trazer = false) {
@@ -498,7 +731,7 @@ function moverCursor(v, trazer = false) {
   if (fora && (tocando || trazer) && !arrastando) rolo.scrollLeft = Math.max(0, pos - rolo.clientWidth * 0.2);
 
   const c = mapa.compassoEm(cursor);
-  $('#lt-pos').textContent = `${formatarTempo(mapa.segDe(cursor))} · ${c.n}.${c.tempo} · ${c.num}/${c.den} · ${Math.round(mapa.bpmEm(cursor) * 10) / 10} BPM · ${mapa.parteEm(cursor).nome}`;
+  if (soltandoEm === null) $('#lt-pos').textContent = `${formatarTempo(mapa.segDe(cursor))} · ${c.n}.${c.tempo} · ${c.num}/${c.den} · ${Math.round(mapa.bpmEm(cursor) * 10) / 10} BPM · ${mapa.parteEm(cursor).nome}`;
   const botao = $('[data-l="tocar"]');
   const aqui = Boolean(v && noReaper(v));
   if (!aqui) alvo = null;
@@ -541,7 +774,11 @@ function ima(qn, e, passo = 1) {
 
 /** Arrasta uma cue ou um acento; sem sair do lugar, é só um clique. */
 function arrastar(e, lista, item, el) {
-  sel = { tipo: lista, id: item.id };
+  // Pegou um dos marcados: andam todos juntos
+  const grupo = lista === 'acentos' && marcado(lista, item) ? itensMarcados() : null;
+  const ancora = sel; // pro Shift-clique, o que estava selecionado antes
+  if (!grupo) sel = { tipo: lista, id: item.id };
+  const outros = (grupo || []).filter(x => x !== item).map(x => ({ x, el: raiz.querySelector(`[data-acento="${CSS.escape(x.id)}"]`) })).filter(o => o.el);
   const de = e.clientX;
   const partida = item.qn;
   let destino = null;
@@ -552,15 +789,27 @@ function arrastar(e, lista, item, el) {
     const mapa = mapaAtual();
     destino = Math.min(mapa.qn - 0.25, ima(Math.max(0, partida + (ev.clientX - de) / px()), ev, lista !== 'acentos' || px() < 14 ? 1 : 0.5));
     el.style.left = `${(destino * px()).toFixed(1)}px`;
-    $('#lt-pos').textContent = `compasso ${textoCompasso(mapa, destino)}`;
+    for (const o of outros) o.el.style.left = `${(Math.max(0, o.x.qn + destino - partida) * px()).toFixed(1)}px`;
+    $('#lt-pos').textContent = `compasso ${textoCompasso(mapa, destino)}${grupo ? ` · ${contar(grupo.length, lista)}` : ''}`;
   };
   const soltar = ev => {
     el.removeEventListener('pointermove', mexer);
     el.removeEventListener('pointerup', soltar);
     el.removeEventListener('pointercancel', soltar);
     arrastando = false;
-    if (ev.type === 'pointerup' && destino !== null && destino !== partida) editar(m => mover(m, lista, item, destino, juntas));
-    else {
+    if (ev.type === 'pointerup' && destino !== null && destino !== partida) {
+      if (grupo) editar(m => moverVarios(m, lista, grupo.map(x => m[lista].find(y => y.id === x.id)).filter(Boolean), arred(destino) - partida, juntas));
+      else { marcados = null; editar(m => mover(m, lista, item, destino, juntas)); }
+    } else if (destino === null && ev.shiftKey && ev.type === 'pointerup') {
+      sel = ancora;
+      marcar(lista, item, true);
+    } else {
+      if (destino === null) {
+        marcados = null;
+        sel = { tipo: lista, id: item.id };
+        // Clique na emenda de dois trechos do telão: o segundo clique (mesmo que a tela tenha mudado) abre a transição
+        if (lista === 'telao' && ev.type === 'pointerup' && !item.vazio) abriu = { x: ev.clientX, y: ev.clientY, t: performance.now(), faixa: 'emenda', id: item.id };
+      }
       desenhar();
       if (destino === null) irPara(partida);
     }
@@ -577,10 +826,140 @@ raiz.addEventListener('pointerdown', e => {
   if (estado.vivo?.gravando) return;
   const m = musica();
   const acento = e.target.closest('[data-acento]');
-  if (acento) { arrastar(e, 'acentos', m.acentos.find(a => a.id === acento.dataset.acento), acento); return; }
+  if (acento) {
+    const a = m.acentos.find(x => x.id === acento.dataset.acento);
+    if (e.metaKey || e.ctrlKey) marcar('acentos', a);
+    else arrastar(e, 'acentos', a, acento);
+    return;
+  }
+  if ((faixa === 'acentos' || faixa === 'luz') && !e.target.closest('.lt-pega')) laco(e, faixa);
   const pega = e.target.closest('.lt-pega');
-  if (pega) { const bloco = pega.parentElement; const lista = bloco.dataset.cue ? 'cues' : 'telao'; arrastar(e, lista, m[lista].find(q => q.id === (bloco.dataset.cue || bloco.dataset.telao)), bloco); }
+  if (pega) { const bloco = pega.parentElement; const lista = bloco.dataset.cue ? 'cues' : 'telao'; arrastar(e, lista, m[lista].find(q => q.id === (bloco.dataset.cue || bloco.dataset.telao)), bloco); return; }
+  const clip = e.target.closest('[data-telao]');
+  const item = clip && m.telao.find(v => v.id === clip.dataset.telao);
+  if (item && !item.vazio) arrastarClip(e, item, clip);
 });
+
+/** Arrasta um clip do telão inteiro, com o tamanho dele. Sem sair do lugar, é um clique normal. */
+let engolirClique = false;
+function arrastarClip(e, item, el) {
+  const de = e.clientX;
+  const partida = item.qn;
+  let destino = null;
+  el.setPointerCapture(e.pointerId);
+  const mexer = ev => {
+    if (destino === null && Math.abs(ev.clientX - de) < 5) return;
+    if (!arrastando) { arrastando = true; el.classList.add('movendo'); }
+    const mapa = mapaAtual();
+    destino = Math.min(mapa.qn - 0.25, ima(Math.max(0, partida + (ev.clientX - de) / px()), ev));
+    el.style.left = `${(destino * px()).toFixed(1)}px`;
+    $('#lt-pos').textContent = `Mover pro compasso ${textoCompasso(mapa, destino)} · ${mapa.parteEm(destino).nome}`;
+  };
+  const soltar = ev => {
+    el.removeEventListener('pointermove', mexer);
+    el.removeEventListener('pointerup', soltar);
+    el.removeEventListener('pointercancel', soltar);
+    if (destino === null) return; // foi só um clique: o click cuida
+    arrastando = false;
+    engolirClique = true;
+    setTimeout(() => { engolirClique = false; }, 0);
+    if (ev.type === 'pointerup' && Math.abs(destino - partida) > 0.01) {
+      editar(m => moverBloco(m, 'telao', item, destino, juntas, vagoDe('telao')));
+      sel = { tipo: 'telao', id: item.id };
+      irPara(destino);
+    }
+    desenhar();
+  };
+  el.addEventListener('pointermove', mexer);
+  el.addEventListener('pointerup', soltar);
+  el.addEventListener('pointercancel', soltar);
+}
+/**
+ * Laço: arrastando no vazio da faixa dos acentos (ou por cima das luzes), pega tudo que o retângulo toca.
+ * Sem arrastar, é um clique normal (põe acento, escolhe a luz).
+ */
+function laco(e, faixa) {
+  const lista = faixa === 'luz' ? 'cues' : 'acentos';
+  const trilho = e.target.closest('[data-faixa]');
+  const de = qnDoMouse(e);
+  const x0 = e.clientX;
+  let caixa = null;
+  const mexer = ev => {
+    if (!caixa && Math.abs(ev.clientX - x0) < 6) return;
+    if (!caixa) {
+      arrastando = true;
+      caixa = document.createElement('div');
+      caixa.className = 'lt-laco';
+      caixa.style.top = `${trilho.offsetTop}px`;
+      caixa.style.height = `${trilho.offsetHeight}px`;
+      $('.lt-dentro').append(caixa);
+    }
+    const ate = qnDoMouse(ev);
+    const [a, b] = [Math.min(de, ate), Math.max(de, ate)];
+    caixa.style.left = `${(Math.max(0, a) * px()).toFixed(1)}px`;
+    caixa.style.width = `${((b - Math.max(0, a)) * px()).toFixed(1)}px`;
+    $('#lt-pos').textContent = `Selecionar de ${textoCompasso(mapaAtual(), Math.max(0, a))} a ${textoCompasso(mapaAtual(), Math.max(0, b))}`;
+  };
+  const soltar = ev => {
+    window.removeEventListener('pointermove', mexer);
+    window.removeEventListener('pointerup', soltar);
+    window.removeEventListener('pointercancel', soltar);
+    if (!caixa) return; // foi só um clique: o click cuida
+    caixa.remove();
+    arrastando = false;
+    engolirClique = true;
+    setTimeout(() => { engolirClique = false; }, 0);
+    if (ev.type !== 'pointerup' || !aberta) { desenhar(); return; }
+    const m = musica();
+    const mapa = mapaAtual();
+    const ate = qnDoMouse(ev);
+    const [a, b] = [Math.min(de, ate), Math.max(de, ate)];
+    const toca = lista === 'acentos'
+      ? m.acentos.filter(x => x.qn < b && x.qn + Math.max(x.dur, 12 / px()) > a)
+      : m.cues.filter((x, i) => !ehVago(x) && x.qn < b && Math.min(mapa.qn, m.cues[i + 1]?.qn ?? mapa.qn) > a);
+    const somar = ev.metaKey || ev.ctrlKey || ev.shiftKey; // com tecla, soma ao que já estava
+    const ids = new Set([...(somar && marcados?.lista === lista ? marcados.ids : []), ...toca.map(x => x.id)]);
+    if (!ids.size) { desenhar(); return; }
+    marcados = ids.size > 1 ? { lista, ids } : null;
+    sel = { tipo: lista, id: [...ids][0] };
+    desenhar();
+  };
+  window.addEventListener('pointermove', mexer);
+  window.addEventListener('pointerup', soltar);
+  window.addEventListener('pointercancel', soltar);
+}
+
+// Lâmina: nas faixas de luz e telão o clique corta (e não seleciona, arrasta nem laça)
+const faixaDaLamina = e => (lamina && aberta ? e.target.closest('[data-faixa="luz"], [data-faixa="telao"]')?.dataset.faixa : null);
+raiz.addEventListener('pointerdown', e => {
+  const faixa = e.button === 0 && faixaDaLamina(e);
+  if (!faixa) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const mapa = mapaAtual();
+  cortarEm(faixa === 'luz' ? 'cues' : 'telao', Math.max(0, Math.min(mapa.qn - 0.125, ima(qnDoMouse(e), e))));
+}, true);
+raiz.addEventListener('click', e => { if (faixaDaLamina(e)) e.stopImmediatePropagation(); }, true);
+raiz.addEventListener('dblclick', e => { if (faixaDaLamina(e)) e.stopImmediatePropagation(); }, true);
+// A linha de corte acompanha o mouse (com o mesmo ímã do clique)
+raiz.addEventListener('pointermove', e => {
+  const linha = $('.lt-corte');
+  if (!linha) return;
+  const faixa = !arrastando && faixaDaLamina(e);
+  if (!faixa) { linha.hidden = true; return; }
+  const trilho = e.target.closest('[data-faixa]');
+  const mapa = mapaAtual();
+  const qn = Math.max(0, Math.min(mapa.qn - 0.125, ima(qnDoMouse(e), e)));
+  linha.hidden = false;
+  linha.style.left = `${(qn * px()).toFixed(1)}px`;
+  linha.style.top = `${trilho.offsetTop}px`;
+  linha.style.height = `${trilho.offsetHeight}px`;
+  $('#lt-pos').textContent = `Cortar ${faixa === 'luz' ? 'a luz' : 'o telão'} no compasso ${textoCompasso(mapa, qn)}`;
+});
+raiz.addEventListener('pointerleave', () => { const linha = $('.lt-corte'); if (linha) linha.hidden = true; });
+
+// O click que vem depois de um arrasto não seleciona nem abre nada
+raiz.addEventListener('click', e => { if (engolirClique) { engolirClique = false; e.stopImmediatePropagation(); } }, true);
 
 // Abrir a edição empurra a linha do tempo pra cima: o segundo clique de um clique duplo cairia noutra
 // coisa (até num botão de cena). Ele vale pro lugar do primeiro.
@@ -589,13 +968,17 @@ let abriu = null; // { x, y, t, faixa, qn, cru }
 for (const tipo of ['pointerdown', 'click']) {
   document.addEventListener(tipo, e => {
     if (!abriu || performance.now() - abriu.t > 500 || Math.hypot(e.clientX - abriu.x, e.clientY - abriu.y) > 8) return;
+    if (abriu.faixa === 'emenda' && tipo === 'click' && !abriu.tocou) return; // o click do primeiro toque
+    if (tipo === 'pointerdown') abriu.tocou = true;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (tipo === 'pointerdown') return;
     const { faixa, qn, cru } = abriu;
+    const abriu0 = abriu;
     abriu = null;
     if (faixa === 'luz') duploNaLuz(cru, qn);
-    else if (faixa === 'telao') trocarTelaoEm(qn);
+    else if (faixa === 'telao') duploNoTelao(cru, qn);
+    else if (faixa === 'emenda') { const v = aberta && musica().telao.find(x => x.id === abriu0.id); if (v) abrirTelao(v, v.qn, { entrada: true }); }
   }, true);
 }
 
@@ -608,6 +991,13 @@ raiz.addEventListener('click', e => {
   if (estado.vivo?.gravando) { toast('Gravando: desliga o Gravar pra editar'); return; }
   const mapa = mapaAtual();
   const qn = Math.max(0, Math.min(mapa.qn - 0.25, qnDoMouse(e)));
+  // ⌘-clique numa luz soma ou tira ela da seleção; Shift-clique pega o intervalo
+  if (faixa === 'luz' && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+    const bloco = e.target.closest('[data-cue]');
+    const cue = bloco && musica().cues.find(q => q.id === bloco.dataset.cue);
+    if (cue && !ehVago(cue)) { marcar('cues', cue, e.shiftKey && !(e.metaKey || e.ctrlKey)); return; }
+  }
+  if (['partes', 'luz', 'telao', 'acentos'].includes(faixa)) marcados = null;
   if (!sel && !naMao() && ['partes', 'luz', 'telao', 'acentos'].includes(faixa)) abriu = { x: e.clientX, y: e.clientY, t: performance.now(), faixa, qn: ima(qn, e), cru: qn };
   if (faixa === 'regua') { if (sel) sel = { tipo: 'parte', i: mapa.parteEm(qn).i }; irPara(ima(qn, e)); desenhar(); return; }
   if (faixa === 'partes') {
@@ -620,7 +1010,7 @@ raiz.addEventListener('click', e => {
   if (faixa === 'letra') { document.dispatchEvent(new CustomEvent('abrir-letra', { detail: musica().regiao })); return; }
   if (faixa === 'luz' || faixa === 'telao') {
     // Segundo clique (o evento dblclick se perde, porque o primeiro já redesenhou a faixa)
-    if (e.detail === 2) { if (faixa === 'luz') duploNaLuz(qn, ima(qn, e)); else trocarTelaoEm(ima(qn, e)); return; }
+    if (e.detail === 2) { if (faixa === 'luz') duploNaLuz(qn, ima(qn, e)); else duploNoTelao(qn, ima(qn, e)); return; }
     const lista = faixa === 'luz' ? 'cues' : 'telao';
     const bloco = e.target.closest('[data-cue], [data-telao]');
     // O que começa junto com a parte: o que se escolhe é a parte
@@ -664,19 +1054,42 @@ const editorCena = montarEditorDeCena(caixaCena.querySelector('#mc-corpo'), {
     if (!item) return '';
     editar(m => mudar(m, 'cues', item, { cena: copia.id }, juntas));
     const n = musica().cues.filter(q => q.cena === copia.id).length;
-    return n > 1 ? `Cópia criada: vale nos ${n} trechos iguais a ${mapaAtual().parteEm(item.qn).nome}` : 'Cópia criada: só esse trecho usa ela';
+    caixaCena.querySelector('#mc-titulo').textContent = 'Nova cena';
+    return n > 1 ? `Nova cena “${copia.nome}”: vale nos ${n} trechos iguais a ${mapaAtual().parteEm(item.qn).nome}` : `Nova cena “${copia.nome}” nesse trecho. A de antes continua nos outros`;
   }
 });
 
-/** Clique duplo na faixa da luz: numa cena, abre ela pra editar; no vazio, põe luz ali. */
+/** Clique duplo na faixa da luz: numa cena, abre ela pra editar; no vazio, cria uma cena nova ali. */
 function duploNaLuz(qn, onde = qn) {
   const m = musica();
   const cue = [...m.cues].reverse().find(q => q.qn <= qn + 0.05);
-  if (!cue || cue.cena === null || !cenaPorId(cue.cena)) { trocarEm(onde); return; }
+  if (cue && cue.cena !== null && cenaPorId(cue.cena)) { abrirCena(cue, qn); return; }
+  if (cue && cue.cena !== null) { trocarEm(onde); return; } // a cena foi apagada: troca por outra
+  criarCenaNoVazio(qn);
+}
+
+/** Uma cena nova (uma camada, como o Nova cena da aba Cenas) só naquele espaço vazio, já aberta pra editar. */
+function criarCenaNoVazio(qn) {
+  const lista = estado.dados.cenas;
+  let n = lista.length + 1;
+  while (lista.some(c => c.nome === `Cena ${n}`)) n++;
+  const cena = { id: novoId(), nome: `Cena ${n}`, fade: 1, camadas: [camadaPadrao()] };
+  lista.push(cena); // antes da cue: ela nunca aponta pra uma cena que não existe
+  let id = null;
+  editar(m => { id = porNoVazio(m, 'cues', qn, { cena: cena.id }); });
+  const cue = id && musica().cues.find(q => q.id === id);
+  if (!cue) { lista.splice(lista.indexOf(cena), 1); return; }
+  salvar('cenas', 120);
+  emitir('mudou-cenas');
+  desenhar();
   abrirCena(cue, qn);
+  caixaCena.querySelector('#mc-titulo').textContent = 'Nova cena';
+  caixaCena.querySelector('[data-c="nome"]')?.select();
+  toast(`${cena.nome} criada nesse espaço`);
 }
 
 function abrirCena(cue, qn) {
+  fecharTelao();
   const mapa = mapaAtual();
   cueDoModal = cue.id;
   sel = { tipo: 'cues', id: cue.id };
@@ -684,6 +1097,7 @@ function abrirCena(cue, qn) {
   irPara(Math.max(cue.qn, Math.min(qn, mapa.qn - 0.01)));
   desenhar();
   caixaCena.querySelector('#mc-onde').textContent = `Luz · ${mapa.parteEm(cue.qn).nome} · compasso ${textoCompasso(mapa, cue.qn)}`;
+  caixaCena.querySelector('#mc-titulo').textContent = 'Editar a cena';
   caixaCena.classList.add('active');
   editorCena.abrir(cue.cena);
   caixaCena.querySelector('.modal-corpo').scrollTop = 0;
@@ -701,8 +1115,8 @@ caixaCena.addEventListener('click', e => {
 });
 // Com o modal aberto as teclas são dele: nada de trocar cena com 1–0 nem apagar a cue com Delete
 window.addEventListener('keydown', e => {
-  if (!cenaAberta()) return;
-  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fecharCena(); return; }
+  if (!cenaAberta() && !telaoAberto()) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fecharCena(); fecharTelao(); return; }
   if (e.key === ' ' && !digitando()) return; // o Espaço continua tocando/parando a prévia
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') return;
   e.stopImmediatePropagation();
@@ -724,6 +1138,185 @@ function trocarEm(qn) {
   irPara(qn);
 }
 
+// ---------- Editar um trecho do telão (clique duplo num bloco do telão) ----------
+// Como o da cena, mas do lado esquerdo: a prévia do telão fica à vista. Por padrão a mudança vale só
+// pra esse pedaço; marcando, vale também pras partes iguais.
+const caixaTelao = document.createElement('div');
+caixaTelao.className = 'modal-backdrop modal-cena modal-telao';
+caixaTelao.innerHTML = `
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="mt-titulo">
+    <div class="modal-head">
+      <div class="mc-cabeca"><span class="rotulo" id="mt-onde"></span><strong id="mt-titulo">Editar o telão</strong></div>
+      <button class="btn fantasma sm icone-so" data-mt="fechar" title="Fechar (Esc)" aria-label="Fechar">${icone('x', 14)}</button>
+    </div>
+    <div class="modal-corpo" id="mt-corpo"></div>
+    <div class="modal-rodape"><span class="dica cresce">A prévia do telão mostra cada mudança.</span><button class="btn primario sm" data-mt="fechar">Pronto</button></div>
+  </div>`;
+document.body.append(caixaTelao);
+let telaoDoModal = null;   // id do trecho
+let juntasTelao = false;   // no modal: só esse pedaço, a não ser que marque
+let reguaTelao = false;
+let soEntrada = false;      // aberto pela emenda: só a transição (com um botão pro trecho todo)
+const telaoAberto = () => caixaTelao.classList.contains('active');
+const itemDoModal = () => (aberta && telaoDoModal ? musica().telao.find(v => v.id === telaoDoModal) || null : null);
+
+/** Clique duplo na faixa do telão: num trecho, abre ele pra editar; no vazio, começa um visual ali e abre. */
+function duploNoTelao(qn, onde = qn) {
+  const m = musica();
+  // Na emenda entre dois trechos (uns pixels pra cada lado): a transição de entrada do que começa ali
+  const emenda = m.telao.find(x => !x.vazio && x.qn > 0.05 && Math.abs(x.qn - qn) * px() <= 8);
+  if (emenda) { abrirTelao(emenda, emenda.qn, { entrada: true }); return; }
+  const v = [...m.telao].reverse().find(x => x.qn <= qn + 0.05);
+  if (v && !v.vazio) { abrirTelao(v, qn); return; }
+  // No vazio: um visual novo (a próxima cena, com as cores da música) só naquele espaço
+  const visual = T.proximaCena(T.visualEm(m, mapaAtual(), qn));
+  let id = null;
+  editar(x => { id = porNoVazio(x, 'telao', qn, visual); });
+  const novo = id && musica().telao.find(x => x.id === id);
+  if (novo) abrirTelao(novo, qn);
+  else trocarTelaoEm(onde);
+}
+
+function abrirTelao(v, qn, { entrada = false } = {}) {
+  fecharCena();
+  soEntrada = entrada;
+  const mapa = mapaAtual();
+  telaoDoModal = v.id;
+  juntasTelao = false;
+  sel = { tipo: 'telao', id: v.id };
+  marcados = null;
+  previaAoClicar = true; // o telão desse ponto vai pra prévia, pra ver cada ajuste
+  irPara(Math.max(v.qn, Math.min(qn, mapa.qn - 0.01)));
+  desenhar();
+  caixaTelao.classList.add('active');
+  renderTelao();
+  caixaTelao.querySelector('.modal-corpo').scrollTop = 0;
+}
+
+function fecharTelao() {
+  if (!telaoAberto()) return;
+  caixaTelao.classList.remove('active');
+  caixaTelao.querySelector('#mt-corpo').innerHTML = '';
+  telaoDoModal = null;
+}
+
+function renderTelao() {
+  const v = itemDoModal();
+  if (!v || v.vazio) { fecharTelao(); return; }
+  sel = { tipo: 'telao', id: v.id }; // a escolha e os ajustes valem pra ele
+  const m = musica();
+  const mapa = mapaAtual();
+  const parte = mapa.parteEm(v.qn);
+  const irmas = iguais(mapa, parte).length;
+  const fim = Math.min(mapa.qn, m.telao.find(x => x.qn > v.qn + 0.05)?.qn ?? mapa.qn);
+  const corpo = caixaTelao.querySelector('#mt-corpo');
+  const rolagem = corpo.querySelector('.lt-minis')?.scrollTop || 0;
+  if (soEntrada) {
+    const antes = [...m.telao].reverse().find(x => x.qn < v.qn - 0.05);
+    const deOnde = antes && !antes.vazio ? T.nomeDe(antes) : `visual da música (${T.nomeDe(T.visualDaMusica(m))})`;
+    caixaTelao.querySelector('#mt-onde').textContent = `Telão · emenda no compasso ${textoCompasso(mapa, v.qn)} · ${parte.nome}`;
+    caixaTelao.querySelector('#mt-titulo').textContent = 'Transição';
+    corpo.innerHTML = `
+    <section class="card">
+      <p class="mt-de-pra"><span>${esc(deOnde)}</span> ${icone('chevron-right', 14)} <strong>${esc(T.nomeDe(v))}</strong></p>
+      ${htmlEntrada(v, 'data-mt')}
+      ${irmas > 1 ? `<label class="lt-juntas"><input type="checkbox" data-mt="juntas"${juntasTelao ? ' checked' : ''} /> Valer também pras ${irmas} partes “${esc(parte.nome.replace(/[\s.#-]*\d+$/, '') || parte.nome)}”</label>` : ''}
+    </section>
+    <button class="btn secundario sm" data-mt="trecho">${icone('sliders-horizontal', 13)} Editar o trecho “${esc(T.nomeDe(v))}”</button>`;
+    return;
+  }
+  caixaTelao.querySelector('#mt-onde').textContent = `Telão · ${parte.nome} · compassos ${textoCompasso(mapa, v.qn)} a ${textoCompasso(mapa, fim)}`;
+  caixaTelao.querySelector('#mt-titulo').textContent = T.nomeDe(v);
+  corpo.innerHTML = `
+    <section class="card">
+      <div class="row quebra">
+        ${irmas > 1 ? `<label class="lt-juntas"><input type="checkbox" data-mt="juntas"${juntasTelao ? ' checked' : ''} /> Valer também pras ${irmas} partes “${esc(parte.nome.replace(/[\s.#-]*\d+$/, '') || parte.nome)}”</label>` : '<span class="dica">A mudança vale só pra esse pedaço.</span>'}
+        <span class="cresce"></span>
+        <button class="btn perigo sm" data-mt="apagar" title="Tira esse pedaço: fica o visual da música">${icone('trash', 13)} Apagar</button>
+      </div>
+      ${irmas > 1 && !juntasTelao ? '<p class="dica">Desmarcado, só esse pedaço muda: os das outras partes ficam como estão.</p>' : ''}
+    </section>
+    <section class="card">
+      ${htmlEntrada(v, 'data-mt')}
+    </section>
+    <section class="card">
+      <div class="row"><strong>Visual</strong><span class="cresce"></span>${T.htmlAbas()}</div>
+      ${T.htmlEscolhas(m, limparVisual(v), v)}
+    </section>
+    <section class="card mt-ajustes">
+      <strong>Ajustes</strong>
+      ${T.htmlAjustar(v)}
+    </section>`;
+  const minis = corpo.querySelector('.lt-minis');
+  if (minis) minis.scrollTop = rolagem;
+}
+
+caixaTelao.addEventListener('click', e => {
+  if (e.target === caixaTelao || e.target.closest('[data-mt="fechar"]')) { fecharTelao(); return; }
+  const v = itemDoModal();
+  if (!v) return;
+  const b = e.target.closest('[data-mt], [data-l]');
+  if (!b) return;
+  const valor = b.dataset.v;
+  switch (b.dataset.mt || b.dataset.l) {
+    case 'juntas': juntasTelao = b.checked; renderTelao(); return;
+    case 'trecho': soEntrada = false; renderTelao(); caixaTelao.querySelector('.modal-corpo').scrollTop = 0; return;
+    case 'apagar': {
+      const i = mapaAtual().parteEm(v.qn).i;
+      editar(m => { apagarTroca(m, 'telao', v, juntasTelao); sel = { tipo: 'parte', i }; });
+      fecharTelao();
+      return;
+    }
+    case 'telao': aplicarVisual(valor, juntasTelao).then(renderTelao); return;
+    case 'aba-telao': T.trocarAba(valor); renderTelao(); return;
+    case 'transicao':
+    case 'trans-dur':
+      mudarEntrada(v, b.dataset.mt, valor, juntasTelao);
+      renderTelao();
+      return;
+    case 'paleta': ajustarTelao('paleta', valor, juntasTelao); renderTelao(); return;
+    case 'guardar-preset': {
+      const campo = caixaTelao.querySelector('#lt-nome-preset');
+      const nome = campo.value.trim();
+      if (!nome) { toast('Dá um nome pro preset'); campo.focus(); return; }
+      T.guardarPreset(nome, v.config).then(() => { toast('Preset guardado'); renderTelao(); }, err => toast(err.message, true));
+    }
+  }
+});
+/** Réguas e cores: mudam enquanto mexe, sem redesenhar o painel (senão soltam da mão). */
+const AO_VIVO = 'input[data-ajuste]:is([type="range"], [type="color"])';
+// Réguas: mexem ao vivo sem redesenhar o modal (senão a régua solta da mão)
+caixaTelao.addEventListener('input', e => {
+  const el = e.target.closest(AO_VIVO);
+  const v = itemDoModal();
+  if (!el || !v) return;
+  const m = musica();
+  if (!reguaTelao) { reguaTelao = true; lembrar(m); }
+  mudar(m, 'telao', v, { ...T.comAjuste(v, el.dataset.ajuste, el.value), nome: '' }, juntasTelao);
+  salvar('musicas', 80);
+});
+caixaTelao.addEventListener('change', async e => {
+  const el = e.target;
+  if (el.dataset.l === 'trazer-midia' && el.files[0]) {
+    try { await aplicarVisual(await T.trazerMidia(el.files[0]), juntasTelao); } catch (err) { toast(err.message, true); }
+    if (telaoAberto()) renderTelao();
+  } else if (el.matches(AO_VIVO)) { reguaTelao = false; desenhar(); renderTelao(); }
+  else if (el.dataset.ajuste) { ajustarTelao(el.dataset.ajuste, el.type === 'checkbox' ? el.checked : el.value, juntasTelao); renderTelao(); }
+});
+ouvir('dados', () => { if (telaoAberto() && !digitando() && !reguaTelao) renderTelao(); });
+
+/** A transição de entrada de um trecho do telão: no modal (data-mt) e no painel de baixo (data-l). */
+function htmlEntrada(v, attr) {
+  return `<div class="row"><strong>Transição de entrada</strong><span class="dica">como esse trecho entra, vindo do anterior</span></div>
+    <div class="chips">${TRANSICOES.map(([id, nome]) => `<button class="chip-btn${(v.transicao?.tipo || 'corte') === id ? ' active' : ''}" ${attr}="transicao" data-v="${id}">${nome}</button>`).join('')}</div>
+    ${v.transicao ? `<div class="chips">${DURACOES_TRANSICAO.map(([n, nome]) => `<button class="chip-btn${Math.abs(v.transicao.batidas - n) < 0.01 ? ' active' : ''}" ${attr}="trans-dur" data-v="${n}">${nome}</button>`).join('')}</div>
+    <p class="dica">Aparece com a música (ou a prévia) tocando, na hora em que esse trecho começa.</p>` : ''}`;
+}
+function mudarEntrada(v, campo, valor, j) {
+  if (campo === 'transicao') editar(m => mudar(m, 'telao', v, { transicao: valor === 'corte' ? null : { tipo: valor, batidas: v.transicao?.batidas ?? 1 } }, j));
+  else if (v.transicao) editar(m => mudar(m, 'telao', v, { transicao: { ...v.transicao, batidas: Number(valor) } }, j));
+}
+
 function trocarTelaoEm(qn) {
   const m = musica();
   const existe = m.telao.find(v => Math.abs(v.qn - qn) < 0.05);
@@ -733,10 +1326,93 @@ function trocarTelaoEm(qn) {
   irPara(qn);
 }
 
+// ---------- Soltar imagem ou vídeo na faixa do telão ----------
+const comArquivos = e => [...(e.dataTransfer?.types || [])].includes('Files');
+
+function mostrarSoltar(qn) {
+  soltandoEm = qn;
+  const guia = $('.lt-soltar');
+  const faixa = $('.lt-telao');
+  if (!guia || !faixa) return;
+  faixa.classList.toggle('soltando', qn !== null);
+  guia.hidden = qn === null;
+  if (qn === null) return;
+  guia.style.top = `${faixa.offsetTop}px`;
+  guia.style.height = `${faixa.offsetHeight}px`;
+  guia.style.transform = `translateX(${(qn * px()).toFixed(1)}px)`;
+  const mapa = mapaAtual();
+  $('#lt-pos').textContent = `Soltar no compasso ${textoCompasso(mapa, qn)} · ${mapa.parteEm(qn).nome}`;
+}
+
+document.addEventListener('dragover', e => {
+  if (!comArquivos(e)) return;
+  e.preventDefault(); // arquivo solto fora da faixa nunca abre na janela do app
+  const naFaixa = aberta && !estado.vivo?.gravando && e.target.closest?.('[data-faixa="telao"]');
+  e.dataTransfer.dropEffect = naFaixa ? 'copy' : 'none';
+  if (!naFaixa) { if (soltandoEm !== null) mostrarSoltar(null); return; }
+  const mapa = mapaAtual();
+  mostrarSoltar(Math.min(mapa.qn - 0.25, ima(Math.max(0, qnDoMouse(e)), e)));
+});
+document.addEventListener('dragleave', e => { if (!e.relatedTarget && soltandoEm !== null) mostrarSoltar(null); });
+document.addEventListener('drop', e => {
+  if (!comArquivos(e)) return;
+  e.preventDefault();
+  const qn = soltandoEm;
+  if (qn !== null) mostrarSoltar(null);
+  if (qn === null || !aberta) return;
+  soltarArquivos([...e.dataTransfer.files], qn);
+});
+
+/** Traz os arquivos pra biblioteca; o primeiro entra no telão em qn. Vídeo: o bloco fica do tamanho dele. */
+async function soltarArquivos(arquivos, qn) {
+  const bons = arquivos.filter(T.midiaAceita);
+  if (!bons.length) { toast('Só imagem ou vídeo (PNG, JPG, WEBP, GIF, SVG, MP4, MOV, WEBM)', true); return; }
+  const id = aberta;
+  const [primeiro, ...resto] = bons;
+  let nome;
+  let dur = 0;
+  try {
+    ({ id: nome, dur } = await T.importarMidia(primeiro));
+  } catch (err) { toast(err.message, true); if (aberta) desenhar(); return; }
+  if (aberta !== id) { await trazerOsOutros(resto); return; } // fechou a música enquanto enviava
+  const m = musica();
+  const mapa = mapaAtual();
+  const visual = T.visualDaMidia(T.visualEm(m, mapa, qn), nome.slice('midia:'.length));
+  const existe = m.telao.find(v => Math.abs(v.qn - qn) < 0.05);
+  let novo = existe?.id;
+  editar(x => {
+    if (existe) mudar(x, 'telao', existe, visual, juntas);
+    else novo = porVisual(x, qn, visual, juntas);
+    const item = x.telao.find(v => v.id === novo);
+    if (!item || !dur) return;
+    // O vídeo vai até o fim dele, se não passar por cima da próxima troca (em nenhuma das partes iguais)
+    const fimDe = y => Math.min(mapa.qn, mapa.qnDe(mapa.segDe(y.qn) + dur));
+    const cabe = y => fimDe(y) < (x.telao.find(v => v.qn > y.qn + 0.05)?.qn ?? mapa.qn) - 0.05;
+    const fim = fimDe(item);
+    if (irmaos(x, 'telao', item, juntas).every(cabe) && fim - item.qn > 0.125) porTamanho(x, 'telao', item, tamanhoDe(mapa, item.qn, fim - item.qn, 'batidas'), 'batidas', juntas, vagoDe('telao'));
+  });
+  sel = { tipo: 'telao', id: novo };
+  T.trocarAba('midias'); // no painel de baixo, o arquivo aparece marcado
+  irPara(qn);
+  desenhar();
+  const n = juntas ? m.telao.filter(v => v.midia?.nome === visual.midia.nome).length : 1;
+  toast(`${primeiro.name} no telão${n > 1 ? `, nas ${n} partes iguais` : ''}`);
+  await trazerOsOutros(resto);
+}
+/** Os outros arquivos soltos junto vão só pra biblioteca (aba Imagem e vídeo). */
+async function trazerOsOutros(arquivos) {
+  let ok = 0;
+  for (const f of arquivos) {
+    try { await T.importarMidia(f); ok++; } catch (err) { toast(`${f.name}: ${err.message}`, true); }
+  }
+  if (ok) toast(`${ok === 1 ? '1 arquivo a mais' : `${ok} arquivos a mais`} na biblioteca (aba Imagem e vídeo)`);
+  if (ok && aberta) desenhar();
+}
+
 // Réguas, listas e arquivo do painel do telão. Arrastando a régua o painel não se redesenha.
 let regua = false;
 raiz.addEventListener('input', e => {
-  const el = e.target.closest('input[type="range"][data-ajuste]');
+  const el = e.target.closest(AO_VIVO);
   const item = itemSel();
   if (!el || sel?.tipo !== 'telao' || !item) return;
   const m = musica();
@@ -746,11 +1422,12 @@ raiz.addEventListener('input', e => {
 });
 raiz.addEventListener('change', async e => {
   const el = e.target;
+  if (el.dataset.l === 'acento-cor-livre') { aplicarLuzAcento(`cor:${el.value}`); return; }
   if (el.dataset.tamanho) { const { tamanho, id } = el.dataset; const texto = el.value; depoisDoClique(() => aplicarTamanho(tamanho, id, texto)); return; }
   if (el.dataset.l === 'trazer-midia' && el.files[0]) {
     try { await aplicarVisual(await T.trazerMidia(el.files[0])); } catch (err) { toast(err.message, true); }
     if (aberta) desenhar();
-  } else if (el.matches('input[type="range"][data-ajuste]')) { regua = false; desenhar(); }
+  } else if (el.matches(AO_VIVO)) { regua = false; desenhar(); }
   else if (el.dataset.ajuste) ajustarTelao(el.dataset.ajuste, el.type === 'checkbox' ? el.checked : el.value);
 });
 
@@ -797,13 +1474,27 @@ function botao(b) {
     case 'daqui': if (alvo !== null) tocarDe(alvo); break;
     case 'gravar': if (!estado.vivo?.gravando) fecharEdicao(); acao('gravar', { valor: !estado.vivo?.gravando }); break;
     case 'desfazer': voltarUma(); break;
+    case 'lamina': ligarLamina(); break;
+    case 'cortar-cursor': cortarNoCursor(); break;
     case 'zoom': mudarZoom(Number(v)); break;
     case 'caber': zoom = 0; desenhar(); break;
     case 'ajustes': ajustesAbertos = !ajustesAbertos; render(); break;
     case 'juntas': juntas = b.checked; desenhar(); break;
     case 'cena': aplicarCena(v); break;
     case 'pincel': pincel = v; desenhar(); break;
-    case 'tipo': if (item) editar(m => mudar(m, 'acentos', item, { tipo: v }, juntas)); break;
+    case 'tipo': {
+      const alvos = (marcados?.lista === 'acentos' && itensMarcados()) || (item ? [item] : []);
+      if (alvos.length) editar(m => { for (const x of alvos) { const y = m.acentos.find(a => a.id === x.id); if (y) mudar(m, 'acentos', y, { tipo: v }, juntas); } });
+      break;
+    }
+    case 'transicao':
+    case 'trans-dur': if (item && sel.tipo === 'telao') mudarEntrada(item, b.dataset.l, v, juntas); break;
+    case 'abrir-entrada': { const t = telaoAtual().item; if (t && !t.vazio) abrirTelao(t, t.qn, { entrada: true }); break; }
+    case 'copiar': copiarSel(); break;
+    case 'recortar': recortarSel(); break;
+    case 'colar': colarAqui(); break;
+    case 'desmarcar': marcados = null; desenhar(); break;
+    case 'acento-luz': aplicarLuzAcento(v); break;
     case 'dur': if (item) editar(m => mudar(m, 'acentos', item, { dur: Number(v) }, juntas)); break;
     case 'unidade': unidade = v; desenhar(); break;
     case 'apagar': apagarSel(); break;
@@ -827,9 +1518,19 @@ document.addEventListener('keydown', e => {
   const k = e.key;
   const pegar = fn => { e.preventDefault(); e.stopImmediatePropagation(); fn(); };
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'z' && !e.shiftKey) { pegar(voltarUma); return; }
+  // Copiar e colar só valem editando (fora da edição a tela é do show)
+  if ((e.metaKey || e.ctrlKey) && sel && !estado.vivo?.gravando && !e.shiftKey && !e.altKey) {
+    const tecla = k.toLowerCase();
+    if (tecla === 'c') { pegar(copiarSel); return; }
+    if (tecla === 'x') { pegar(recortarSel); return; }
+    if (tecla === 'v') { pegar(colarAqui); return; }
+    if (tecla === 'k') { pegar(cortarNoCursor); return; }
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (k === 'Escape' && lamina) { pegar(() => ligarLamina(false)); return; }
   // Sem nada em edição as teclas são as do show (cenas, GO…). O Espaço é sempre do app.js
   if (!sel) return;
+  if (k.toLowerCase() === 'c' && !e.shiftKey && !estado.vivo?.gravando) { pegar(() => ligarLamina()); return; }
   if (k === 'ArrowLeft' || k === 'ArrowRight') {
     pegar(() => {
       if (reaperTocando()) return;
@@ -843,7 +1544,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (k === 'Delete' || k === 'Backspace') { pegar(apagarSel); return; }
-  if (k === 'Escape') { pegar(fecharEdicao); return; }
+  if (k === 'Escape') { pegar(() => { if (itensMarcados()) { marcados = null; desenhar(); } else fecharEdicao(); }); return; }
   // Gravando, as teclas de cena são as do show (viram cues na hora)
   if (/^[0-9]$/.test(k) && !estado.vivo?.gravando) {
     pegar(() => { const c = estado.dados.cenas[k === '0' ? 9 : Number(k) - 1]; if (c && !['acentos', 'telao'].includes(sel?.tipo)) aplicarCena(c.id); });

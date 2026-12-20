@@ -17,7 +17,25 @@
     { id: 12, slug: 'camara-cubica',      name: 'Câmara Cúbica',     desc: 'Corredor quadrado 3D' },
     { id: 13, slug: 'espectro-solido',    name: 'Espectro LED',      desc: 'Barras harmônicas palco' },
     { id: 14, slug: 'campo-estelar',      name: 'Campo Estelar',     desc: 'Partículas em dobra' },
-    { id: 15, slug: 'xadrez-cinetico',    name: 'Xadrez Op-Art',     desc: 'Grade distorcida fluida' }
+    { id: 15, slug: 'xadrez-cinetico',    name: 'Xadrez Op-Art',     desc: 'Grade distorcida fluida' },
+    { id: 16, slug: 'carregando',         name: 'Carregando',        desc: 'Barra que enche no tamanho do trecho' },
+    { id: 17, slug: 'sangue',             name: 'Sangue',            desc: 'Células correndo no vaso, no pulso' },
+    { id: 18, slug: 'cor-solida',         name: 'Cor sólida',        desc: 'Uma cor só, parada', cores: ['primary'] },
+    { id: 19, slug: 'pulso',              name: 'Pulso',             desc: 'Acende a cada batida', cores: ['primary', 'bg', 'secondary'] },
+    { id: 20, slug: 'degrade',            name: 'Degradê',           desc: 'Duas cores girando devagar', cores: ['primary', 'secondary', 'bg'] },
+    { id: 21, slug: 'strobo',             name: 'Strobo',            desc: 'Clarão seco no tempo', cores: ['primary', 'bg'] },
+    { id: 22, slug: 'feixes',             name: 'Feixes de luz',     desc: 'Canhões varrendo na fumaça' },
+    { id: 23, slug: 'fumaca',             name: 'Fumaça',            desc: 'Névoa colorida subindo' },
+    { id: 24, slug: 'estatica',           name: 'Estática',          desc: 'Chiado de TV e glitch' },
+    { id: 25, slug: 'faixas',             name: 'Faixas',            desc: 'Listras largas de cor passando' },
+    { id: 26, slug: 'chamas',             name: 'Chamas',            desc: 'Fogo subindo do chão do palco' },
+    { id: 27, slug: 'faiscas',            name: 'Faíscas',           desc: 'Brasas subindo, pós-pirotecnia' },
+    { id: 28, slug: 'tempestade',         name: 'Tempestade',        desc: 'Nuvens e raio na batida' },
+    { id: 29, slug: 'contraluz',          name: 'Contraluz',         desc: 'Luz atrás da banda: silhueta' },
+    { id: 30, slug: 'blinder',            name: 'Blinder',           desc: 'Lâmpadas estourando na batida' },
+    { id: 31, slug: 'lasers',             name: 'Lasers',            desc: 'Leques varrendo e se cruzando' },
+    { id: 32, slug: 'paredao',            name: 'Paredão',           desc: 'Caixas de guitarra socando' },
+    { id: 33, slug: 'filme-velho',        name: 'Filme velho',       desc: 'Projeção riscada, pra balada' }
   ];
 
   // Paletas do manual (guia de identidade, seção 3). Os nomes das cores são músicas da banda.

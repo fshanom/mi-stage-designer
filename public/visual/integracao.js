@@ -119,6 +119,9 @@
       eventos.onmessage = async e => {
         const d = JSON.parse(e.data);
         if (d.recarga > (relogio?.recarga ?? d.recarga)) return location.reload(); // importaram outro show
+        // Começou outro trecho do telão, tocando: a transição dele pega o último quadro do anterior
+        const novo = d.telao;
+        if (relogio && novo?.id && novo.id !== relogio.telao?.id && novo.transicao && novo.tocando) app().iniciarTransicao?.(novo.transicao);
         relogio = { ...d, em: performance.now() };
         if (json(d.midias) !== midiasProntas) { midiasProntas = json(d.midias); window.MI_MIDIAS.preparar(d.midias); }
         $('stage-conexao').textContent = 'Conectado · relógio compartilhado com a luz';

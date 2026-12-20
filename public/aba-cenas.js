@@ -216,6 +216,15 @@ function htmlPaleta() {
     </section>`;
 }
 
+/** "Refrão" → "Refrão 2"; "Refrão 2" → "Refrão 3" (o primeiro número que ninguém usa). */
+function nomeLivre(nome) {
+  const base = nome.replace(/\s*\(cópia\)$/, '').replace(/\s+\d+$/, '').slice(0, 36) || 'Cena';
+  const usados = new Set(estado.dados.cenas.map(c => c.nome));
+  let n = 2;
+  while (usados.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
 /**
  * O editor de cenas dentro de um elemento: na aba Cenas (lista + editor) ou num modal (só o editor de uma cena).
  * No modal: aoFechar() quando a cena some; aoCopiar(copia) em vez de Duplicar, pra usar a cópia só ali.
@@ -254,9 +263,10 @@ function montar(painel, op = {}) {
       <section class="card">
         <input class="campo campo-titulo" data-c="nome" value="${esc(cena.nome)}" maxlength="40" aria-label="Nome da cena" />
         ${slider('Fade de entrada', 'fade', 'cena', cena.fade, 0, 10, 0.1, FORMATOS.fade)}
-        ${nCues > 1 ? `<p class="dica">Essa cena está em ${nCues} trechos${usos.length > 1 ? ` de ${usos.length} músicas` : ''}: mudar aqui muda em todos. Pra mexer só nesse, faz uma cópia.</p>` : ''}
+        ${nCues > 1 ? `<p class="dica">Essa cena está em ${nCues} trechos${usos.length > 1 ? ` de ${usos.length} músicas` : ''}: mudar aqui muda em todos. Pra mexer só nesse, cria uma nova.</p>` : ''}
         <div class="row quebra">
-          <button class="btn secundario sm" data-a="copiar-aqui" title="Cria uma cópia dessa cena e põe ela só nesse trecho (e nas partes iguais, se estiver marcado)">${icone('copy', 13)} Cópia só pra esse trecho</button>
+          <button class="btn primario sm" data-a="copiar-aqui" title="Cria uma cena nova, igual a essa pra começar, e põe ela no lugar dessa só nesse trecho (e nas partes iguais, se estiver marcado). A original não muda">${icone('plus', 13)} Nova cena aqui</button>
+          <span class="dica">Começa igual a essa; depois é só mudar.</span>
         </div>
       </section>
 
@@ -482,7 +492,7 @@ function montar(painel, op = {}) {
         acao('cena', { id: cena.id });
         return;
       case 'copiar-aqui': {
-        const copia = { ...structuredClone(cena), id: novoId(), nome: `${cena.nome} (cópia)`.slice(0, 40) };
+        const copia = { ...structuredClone(cena), id: novoId(), nome: nomeLivre(cena.nome) };
         lista.splice(lista.indexOf(cena) + 1, 0, copia);
         editando = copia.id;
         mudou();

@@ -89,9 +89,13 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-faixa .lt-bloco.vago { background: transparent; border: 1px dashed var(--borda-forte); border-right-width: 2px; }
 .lt-bloco.vago .lt-etiqueta { background: none; color: var(--cinza-claro); font-weight: 500; }
 .lt-etiqueta { display: inline-block; max-width: calc(100% - 12px); margin-left: 9px; padding: 2px 7px; border-radius: 5px; background: rgba(10, 11, 11, 0.78); color: var(--diagnostico); font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.lt-pega { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: rgba(10, 11, 11, 0.45); cursor: ew-resize; touch-action: none; }
+.lt-pega { position: absolute; left: 0; top: 0; bottom: 0; width: min(8px, 30%); background: rgba(10, 11, 11, 0.45); cursor: ew-resize; touch-action: none; }
 .lt-pega:hover { background: var(--diagnostico); }
+/* Trecho do telão com transição de entrada: o começo listrado */
+.lt-bloco.com-trans .lt-pega { width: min(14px, 40%); background: repeating-linear-gradient(135deg, var(--diagnostico) 0 3px, rgba(10, 11, 11, 0.7) 3px 6px); }
 .lt-bloco.sel, .lt-acento.sel { box-shadow: inset 0 0 0 2px var(--diagnostico); }
+/* Em cima de cena clara o contorno claro some: um escuro por dentro separa */
+.lt-bloco.sel:not(.vago) { box-shadow: inset 0 0 0 2px var(--diagnostico), inset 0 0 0 4px var(--funeral); }
 .lt-bloco.irmao, .lt-acento.irmao { box-shadow: inset 0 0 0 1px rgba(232, 227, 209, 0.6); }
 .lt-vazio { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 9px; font-size: 11px; color: var(--cinza-claro); pointer-events: none; overflow: hidden; white-space: nowrap; }
 
@@ -101,8 +105,17 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-faixa .lt-acento.flash.sel { box-shadow: 0 0 0 2px var(--funeral), 0 0 0 4px var(--diagnostico); }
 .lt-faixa .lt-acento.strobo { background: var(--anedonia); }
 .lt-acento .ic { pointer-events: none; }
+/* Flash ou strobo com cor ou cena própria: a faixa de baixo mostra qual */
+.lt-faixa .lt-acento.com-cor { border-bottom: 4px solid var(--cor-acento); }
+.lt-luz-acento { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.lt-luz-acento .lt-swatches { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.lt-luz-acento .swatch { width: 20px; height: 20px; }
 
 .lt-alvo { position: absolute; left: -1px; top: 0; bottom: 0; border-left: 2px dashed var(--diagnostico); pointer-events: none; }
+.lt-laco { position: absolute; z-index: 3; border: 1px dashed var(--diagnostico); background: rgba(232, 227, 209, 0.12); border-radius: 3px; pointer-events: none; }
+.lt-corte { position: absolute; left: 0; width: 2px; margin-left: -1px; margin-top: -4px; padding-bottom: 8px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 10px rgba(255, 255, 255, 0.6); pointer-events: none; z-index: 5; }
+.lt-corte::before { content: ''; position: absolute; left: -4px; top: -6px; border: 5px solid transparent; border-top-color: #fff; }
+.com-lamina :is(.lt-luz, .lt-telao), .com-lamina :is(.lt-luz, .lt-telao) * { cursor: crosshair; }
 .lt-cursor { position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--perigo); pointer-events: none; will-change: transform; }
 
 /* Altura fixa: a linha do tempo não pode pular enquanto se clica nela */
@@ -135,7 +148,11 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-col > .row strong { font-size: 12px; }
 .lt-col > .row .dica { overflow: hidden; text-overflow: ellipsis; }
 .lt-col-ajustes { overflow-y: auto; }
+/* Com o telão selecionado as colunas ficam estreitas: a linha de cima do telão quebra em vez de invadir a vizinha */
+.lt-colunas.so-telao .lt-col-telao > .row { flex-wrap: wrap; row-gap: 6px; }
 .lt-col-ajustes > .row { flex-wrap: wrap; }
+.lt-entrada { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--borda-media); }
+.lt-entrada .chips { margin-top: 6px; }
 .lt-abas button { padding: 4px 9px; }
 .lt-minis { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 2px; }
 .lt-minis::-webkit-scrollbar { height: 6px; }
@@ -150,6 +167,11 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-paleta { display: flex; padding: 3px; border: 1px solid var(--borda-media); border-radius: 6px; background: none; cursor: pointer; }
 .lt-paleta i { width: 14px; height: 16px; }
 .lt-paleta.active { border-color: var(--diagnostico); }
+.lt-cores { gap: 10px; align-items: center; }
+.lt-cor { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--cinza-claro); cursor: pointer; }
+.lt-cor input[type="color"] { width: 30px; height: 22px; padding: 0; border: 1px solid var(--borda-media); border-radius: 6px; background: none; cursor: pointer; }
+.lt-cor input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+.lt-cor input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 4px; }
 .lt-campo, .lt-regua-ajuste { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cinza-claro); }
 .lt-campo select { width: auto; }
 .lt-regua-ajuste input { width: 90px; }
@@ -187,3 +209,18 @@ body.vendo-no-ar .lt-nome, body.vendo-no-ar .lt-pos { display: none; }
 .modal-cena .modal-corpo { flex: 1 1 auto; min-height: 0; }
 .mc-cabeca { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mc-cabeca strong { font-size: 15px; }
+/* O do telão abre do lado esquerdo: a prévia do telão (à direita) fica à vista */
+.modal-telao { justify-content: flex-start; }
+.mt-de-pra { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; color: var(--cinza-claro); }
+.mt-de-pra strong { color: var(--diagnostico); }
+.modal-telao .lt-minis { flex-wrap: wrap; overflow: visible; }
+.modal-telao .mt-ajustes .row { flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.modal-telao .lt-regua-ajuste input { width: 140px; }
+
+/* ---------- Soltar imagem ou vídeo na faixa do telão ---------- */
+.lt-faixa.lt-telao.soltando { outline: 2px dashed var(--diagnostico); outline-offset: -2px; }
+.lt-soltar { position: absolute; left: 0; width: 3px; margin-left: -1px; background: var(--diagnostico); box-shadow: 0 0 8px var(--diagnostico); pointer-events: none; z-index: 4; }
+
+/* ---------- Mover um clip do telão inteiro ---------- */
+.lt-faixa.lt-telao .lt-bloco:not(.vago) { cursor: grab; touch-action: none; }
+.lt-faixa.lt-telao .lt-bloco.movendo { cursor: grabbing; z-index: 3; opacity: 0.85; outline: 2px solid var(--diagnostico); outline-offset: -2px; box-shadow: 0 0 12px rgba(0, 0, 0, 0.6); }

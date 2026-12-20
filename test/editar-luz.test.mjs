@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fimDoTamanho, mapaDa, mapaDaRegiao, tamanhoDe } from '../public/mapa.js';
-import { apagarNaParte, apagarTroca, irmaos, limparParte, mover, mudar, porAcento, porCena, porTamanho, tirar } from '../public/editar-luz.js';
+import { cortar, porNoVazio, apagarNaParte, apagarTroca, apagarVarios, colar, copiar, copiarParte, irmaos, moverVarios, limparParte, mover, moverBloco, mudar, porAcento, porCena, porTamanho, porVisual, tirar } from '../public/editar-luz.js';
+import { limparVisual } from '../public/telao.js';
 import { sincronizar } from '../lib/repertorio.mjs';
 import { limparMusicas } from '../lib/dados.mjs';
 
@@ -133,4 +134,144 @@ test('tamanho da luz vale pros refrões iguais', () => {
   porTamanho(m, 'cues', m.cues.find(q => q.cena === 'r'), 2, 'batidas', true, { cena: null });
   assert.equal(m.cues.filter(q => q.cena === 'r').length, 3);
   for (const q of m.cues.filter(x => x.cena === 'r')) assert.equal(m.cues[m.cues.indexOf(q) + 1].cena, 'v');
+});
+
+test('mover o bloco inteiro: anda com o tamanho, o lugar de antes volta pro que vinha antes', () => {
+  const m = { id: 'a', nome: 'A', bpm: 120, cues: [], acentos: [], telao: [], mapa: null };
+  const vazio = { cena: null };
+  porCena(m, 0, 'a', false);
+  porCena(m, 16, 'b', false);
+  porTamanho(m, 'cues', m.cues[1], 2, 'compassos', false, vazio); // b de 16 a 24, depois volta a
+  porCena(m, 40, 'c', false);
+  assert.deepEqual(cues(m), [[0, 'a'], [16, 'b'], [24, 'a'], [40, 'c']]);
+  const b = () => m.cues.find(q => q.cena === 'b');
+  moverBloco(m, 'cues', b(), 28, false, vazio);
+  assert.deepEqual(cues(m), [[0, 'a'], [28, 'b'], [36, 'a'], [40, 'c']], 'a volta que sobrou some; no fim volta a');
+  moverBloco(m, 'cues', b(), 36, false, vazio);
+  assert.deepEqual(cues(m), [[0, 'a'], [36, 'b'], [44, 'c']], 'cobre o começo do c; no fim volta o c');
+  moverBloco(m, 'cues', b(), 4, false, vazio);
+  assert.deepEqual(cues(m), [[0, 'a'], [4, 'b'], [12, 'a'], [44, 'c']], 'onde estava, o a continua até o c');
+  moverBloco(m, 'cues', b(), 0, false, vazio);
+  assert.deepEqual(cues(m), [[0, 'b'], [8, 'a'], [44, 'c']], 'cobre o a do começo');
+  assert.deepEqual(cues(limparMusicas({ musicas: [m] }).musicas[0]), cues(m), 'sobrevive ao disco');
+});
+
+test('mover o bloco sem nada antes deixa vazio onde estava, e vale pros refrões iguais', () => {
+  const m = nova();
+  porCena(m, 60, 'r', true);
+  porTamanho(m, 'cues', m.cues[0], 4, 'batidas', true, { cena: null });
+  assert.deepEqual(cues(m), [[60, 'r'], [64, null], [120, 'r'], [124, null], [144, 'r'], [148, null]]);
+  moverBloco(m, 'cues', m.cues[0], 62, true, { cena: null });
+  assert.deepEqual(cues(m), [[62, 'r'], [66, null], [122, 'r'], [126, null], [146, 'r'], [150, null]]);
+});
+
+test('copiar e colar acentos: mesma distância entre eles, sem duplicar', () => {
+  const m = nova();
+  porAcento(m, 4, 'flash', 1, false);
+  porAcento(m, 6, 'strobo', 2, false);
+  const copia = copiar(m, { acentos: m.acentos });
+  const ids = colar(m, 20, copia, false);
+  assert.deepEqual(m.acentos.map(a => [a.qn, a.tipo, a.dur]), [[4, 'flash', 1], [6, 'strobo', 2], [20, 'flash', 1], [22, 'strobo', 2]]);
+  assert.equal(ids.acentos.length, 2);
+  colar(m, 20, copia, false);
+  assert.equal(m.acentos.length, 4, 'colar de novo no mesmo lugar não duplica');
+  colar(m, 64, copia, true);
+  assert.deepEqual(m.acentos.slice(4).map(a => a.qn), [64, 66, 124, 126, 148, 150], 'nos três refrões');
+});
+
+test('colar luz cobre o trecho e devolve a de antes no fim', () => {
+  const m = nova();
+  porCena(m, 0, 'a', false);
+  porCena(m, 8, 'b', false);
+  porCena(m, 12, 'c', false);
+  const copia = copiar(m, { cues: [m.cues[1], m.cues[2]] }, 16);
+  assert.deepEqual(copia.cues.map(b => [b.o, b.dur, b.campos.cena]), [[0, 4, 'b'], [4, 4, 'c']]);
+  colar(m, 30, copia, false);
+  assert.deepEqual(cues(m), [[0, 'a'], [8, 'b'], [12, 'c'], [30, 'b'], [34, 'c']], 'a c continua valendo depois (sem troca repetida)');
+});
+
+test('copiar uma parte leva a luz que vale no começo dela e os acentos', () => {
+  const m = nova();
+  porCena(m, 0, 'a', false);
+  porCena(m, 70, 'b', false);
+  porAcento(m, 62, 'flash', 1, false);
+  porCena(m, 120, 'c', false);
+  const copia = copiarParte(m, mapaDa(m).partes[1]); // Refrão 1: 60–100
+  assert.deepEqual(copia.cues.map(b => [b.o, b.dur, b.campos.cena]), [[0, 10, 'a'], [10, 30, 'b']]);
+  assert.deepEqual(copia.acentos.map(a => a.o), [2]);
+  colar(m, 100, copia, false); // na Ponte
+  assert.deepEqual(cues(m), [[0, 'a'], [70, 'b'], [100, 'a'], [110, 'b'], [120, 'c']], 'a ponte é menor: não passa pro refrão 2');
+  assert.deepEqual(m.acentos.map(a => a.qn), [62, 102]);
+});
+
+test('mover e apagar vários de uma vez', () => {
+  const m = nova();
+  porAcento(m, 4, 'flash', 1, false);
+  porAcento(m, 5, 'flash', 1, false);
+  porAcento(m, 30, 'blackout', 1, false);
+  moverVarios(m, 'acentos', m.acentos.slice(0, 2), 1, false);
+  assert.deepEqual(m.acentos.map(a => a.qn), [5, 6, 30], 'andam juntos, sem um apagar o outro');
+  apagarVarios(m, 'acentos', m.acentos.slice(0, 2), false);
+  assert.deepEqual(m.acentos.map(a => a.qn), [30]);
+  porCena(m, 0, 'a', false);
+  porCena(m, 10, 'b', false);
+  porCena(m, 20, 'c', false);
+  apagarVarios(m, 'cues', [m.cues[1], m.cues[2]], false);
+  assert.deepEqual(cues(m), [[0, 'a'], [10, null]]);
+});
+
+test('clique duplo no vazio: preenche só aquele espaço, dentro da parte', () => {
+  const m = nova();
+  porCena(m, 0, 'a', false);
+  porCena(m, 40, 'b', false);
+  apagarTroca(m, 'cues', m.cues[0], false); // 0–40 vazio (o Verso vai até 60)
+  assert.deepEqual(cues(m), [[40, 'b']]);
+  const id = porNoVazio(m, 'cues', 12, { cena: 'nova' });
+  assert.deepEqual(cues(m), [[0, 'nova'], [40, 'b']], 'do começo do vazio até onde ele acaba');
+  assert.equal(m.cues[0].id, id);
+  assert.equal(porNoVazio(m, 'cues', 12, { cena: 'x' }), null, 'onde já tem luz, não mexe');
+  const m2 = nova();
+  porCena(m2, 130, 'c', false);
+  apagarTroca(m2, 'cues', m2.cues[0], false); // nada até o fim
+  porNoVazio(m2, 'cues', 70, { cena: 'nova' }); // no Refrão 1 (60–100)
+  assert.deepEqual(cues(m2), [[60, 'nova'], [100, null]], 'pára no fim da parte: dali volta o vazio');
+});
+
+test('lâmina: corta a luz em dois pedaços iguais, que depois mudam separados', () => {
+  const m = nova();
+  porCena(m, 0, 'a', false);
+  porCena(m, 40, 'b', false);
+  const id = cortar(m, 'cues', 16, false);
+  assert.ok(id);
+  assert.deepEqual(cues(m), [[0, 'a'], [16, 'a'], [40, 'b']]);
+  mudar(m, 'cues', m.cues.find(q => q.id === id), { cena: 'c' }, false);
+  assert.deepEqual(cues(m), [[0, 'a'], [16, 'c'], [40, 'b']], 'o pedaço de depois muda sozinho');
+  assert.equal(cortar(m, 'cues', 16, false), null, 'em cima de uma troca não corta');
+  assert.equal(cortar(m, 'cues', 16.05, false), null, 'nem deixa pedaço minúsculo');
+  porCena(m, 50, null, false);
+  assert.equal(cortar(m, 'cues', 55, false), null, 'trecho vazio não corta');
+  assert.deepEqual(cues(limparMusicas({ musicas: [{ ...m, id: 'x', nome: 'X' }] }).musicas[0]), cues(m), 'sobrevive ao disco');
+});
+
+test('lâmina com os refrões juntos corta no mesmo ponto de cada um', () => {
+  const m = nova();
+  porCena(m, 60, 'a', true);
+  porCena(m, 100, 'p', false);
+  cortar(m, 'cues', 68, true);
+  assert.deepEqual(cues(m), [[60, 'a'], [68, 'a'], [100, 'p'], [120, 'a'], [128, 'a'], [144, 'a'], [152, 'a']]);
+});
+
+test('lâmina no telão: o pedaço novo entra seco e o vídeo continua de onde estava', () => {
+  const m = { ...nova(), telao: [] };
+  const mapa = mapaDa(m);
+  porVisual(m, 0, { ...limparVisual({ midia: { nome: 'clipe.mp4' } }), transicao: { tipo: 'fade', batidas: 1 } }, false);
+  const id = cortar(m, 'telao', 20, false);
+  const [a, b] = m.telao;
+  assert.equal(b.id, id);
+  assert.equal(a.transicao?.tipo, 'fade');
+  assert.equal(b.transicao, undefined, 'corte seco entre os pedaços');
+  assert.ok(Math.abs(b.midia.inicio - mapa.segDe(20)) < 0.01, 'o vídeo segue do ponto do corte');
+  cortar(m, 'telao', 30, false);
+  assert.ok(Math.abs(m.telao[2].midia.inicio - mapa.segDe(30)) < 0.01, 'cortando de novo, soma');
+  assert.equal(limparVisual(m.telao[2]).midia.inicio, m.telao[2].midia.inicio, 'o disco guarda');
 });

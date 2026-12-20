@@ -19,7 +19,7 @@ window.MI_SHADERS = {
 
     uniform vec2  u_res;
     uniform float u_phase;       // [0, 1) exact seamless loop phase
-    uniform int   u_scene;       // 0..7
+    uniform int   u_scene;       // 0..33
     uniform int   u_symmetry;    // 0=off, 1=mirrorX, 2=quad
     uniform vec3  u_bg;
     uniform vec3  u_primary;
@@ -35,6 +35,7 @@ window.MI_SHADERS = {
     uniform float u_halo;        // 0.0 .. 1.0
     uniform vec2  u_haloAspect;
     uniform float u_grainSteps;  // integer grain frames per loop
+    uniform float u_beats;       // batidas por volta (inteiro)
 
     const float TAU = 6.28318530718;
 
@@ -833,6 +834,464 @@ window.MI_SHADERS = {
       return col;
     }
 
+    // Carregando: só o fundo (grade de pontos e linhas de varredura bem leves). A barra é desenhada
+    // por cima no canvas 2D, porque enche no tamanho do trecho do telão, não no loop.
+    vec3 sceneCarregando(vec2 fragPx, vec2 p, float phase) {
+      vec3 col = u_bg;
+      float scan = 0.5 + 0.5 * sin(fragPx.y * 1.5708);
+      col = mix(col, u_secondary, 0.05 * scan * u_intensity);
+      vec2 g = fract(p * 14.0 * u_density + vec2(0.0, phase)) - 0.5;
+      float ponto = smoothstep(0.09, 0.03, length(g));
+      col = mix(col, u_secondary, ponto * 0.22 * u_intensity);
+      return col;
+    }
+
+    // -------------------------------------------------------------------------
+    // SCENE 17: SANGUE (Hemácias correndo num vaso, com o coração batendo)
+    // Fundo de plasma que escorre; três camadas de células em profundidade, cada uma andando um
+    // número inteiro de casas por volta (loop sem emenda); cada célula é um disco bicôncavo
+    // (borda cheia, miolo fundo) que gira e capota. Quatro batidas de coração por volta.
+    // -------------------------------------------------------------------------
+    vec3 sceneSangue(vec2 fragPx, vec2 p, float phase) {
+      float angle = phase * TAU;
+      // Pulso: subida rápida e descida lenta, 4 por volta; o grave do som soma
+      float bat = fract(phase * 4.0);
+      float pulso = clamp(exp(-bat * 9.0) + 0.55 * exp(-abs(bat - 0.16) * 22.0) + u_bass * 0.6, 0.0, 1.4);
+
+      // Parede do vaso: a correnteza ondula o espaço (só com ângulo: periódico)
+      vec2 flow = vec2(
+        loopNoise(p * 0.9 + vec2(4.1, 1.3), phase, 0.45, 1.0),
+        loopNoise(p * 0.9 + vec2(-2.7, 6.2), phase, 0.45, 1.0)
+      );
+      vec2 q = p + flow * 0.08 * u_intensity;
+
+      // Plasma: veios escuros e claros escorrendo, mais vivos no pulso
+      float n1 = loopNoise(q * 1.6 + vec2(0.0, 2.0), phase, 0.6, 1.0);
+      float n2 = loopNoise(q * 4.2 + vec2(7.0, -3.0), phase, 0.35, 2.0);
+      float veio = smoothstep(0.55, 0.95, 1.0 - abs(n1)) * 0.5 + 0.25 * n2;
+      vec3 col = mix(u_bg, u_secondary, clamp(0.18 + 0.32 * veio + 0.18 * pulso, 0.0, 1.0));
+      // Parede do vaso: escurece em cima e embaixo, como um tubo
+      float tubo = smoothstep(0.62, 0.25, abs(q.y + 0.06 * sin(q.x * 3.0 + angle)));
+      col = mix(u_bg, col, 0.35 + 0.65 * tubo);
+
+      float clear = logoClearMask(p);
+      float mask = 1.0 - clear * 0.8;
+
+      for (int layer = 0; layer < 3; layer++) {
+        float fl = float(layer);
+        float perto = fl / 2.0;                       // 0 = fundo, 1 = frente
+        float escala = (2.6 - fl * 0.7) * u_density;   // células maiores na frente
+        float casas = 1.0 + fl;                        // casas por volta (inteiro)
+        vec2 uv = q * escala + vec2(phase * casas * 3.0, fl * 5.31);
+        // o pulso empurra: a camada da frente dá um tranco a cada batida
+        uv.x += 0.18 * perto * u_intensity * (exp(-bat * 6.0) - 0.15);
+        vec2 id = floor(uv);
+        vec2 gv = fract(uv) - 0.5;
+
+        float r1 = hash12(id + vec2(fl * 17.1, 3.7));
+        float r2 = hash12(id + vec2(5.3, fl * 29.3));
+        float r3 = hash12(id + vec2(fl * 11.9, fl * 2.3 + 8.1));
+        if (r1 < 0.25 + 0.15 * fl) continue;          // nem toda casa tem célula
+
+        // bamboleia dentro da casa (frequências inteiras: periódico)
+        vec2 centro = (vec2(r2, r3) - 0.5) * 0.32
+                    + 0.07 * vec2(sin(angle * 2.0 + r1 * TAU), cos(angle * 3.0 + r2 * TAU));
+        vec2 d = gv - centro;
+
+        // gira e capota (o disco achata quando fica de lado)
+        float rot = r3 * TAU + angle * (r1 > 0.6 ? 1.0 : -1.0);
+        float cr = cos(rot), sr = sin(rot);
+        d = vec2(cr * d.x - sr * d.y, sr * d.x + cr * d.y);
+        float lado = 0.38 + 0.62 * abs(cos(angle * (r2 > 0.5 ? 1.0 : 2.0) + r1 * TAU));
+        float tam = (0.24 + 0.08 * r2) * (1.0 + 0.06 * pulso);
+        vec2 e = d / vec2(tam, tam * lado);
+        float r = length(e);
+
+        float borda = 0.05 + 0.10 * (1.0 - perto);    // as do fundo, desfocadas
+        float corpo = 1.0 - smoothstep(1.0 - borda, 1.0 + borda, r);
+        if (corpo <= 0.001) continue;
+        // bicôncava: miolo afundado e mais escuro, anel cheio na borda
+        float miolo = smoothstep(0.62, 0.05, r) * lado;
+        float anel = smoothstep(0.45, 0.82, r) * (1.0 - smoothstep(0.86, 1.0, r));
+        vec3 celula = mix(u_primary * 0.55, u_primary, 0.35 + 0.65 * anel);
+        celula = mix(celula, u_primary * 0.35, miolo * 0.6);
+        // brilho úmido de um lado
+        float brilho = smoothstep(0.35, 0.0, length(e - vec2(-0.38, 0.42))) * (0.25 + 0.35 * perto);
+        celula = mix(celula, u_accent * 0.4 + u_primary * 0.9, brilho);
+        // longe = mais escuro e transparente
+        celula *= 0.55 + 0.45 * perto + 0.15 * pulso;
+        col = mix(col, celula, corpo * (0.55 + 0.45 * perto) * mask);
+      }
+
+      // vinheta do batimento: a tela inteira esquenta no pulso
+      col = mix(col, u_primary, 0.10 * pulso * u_intensity * (1.0 - length(p) * 0.8));
+      return col;
+    }
+
+    // -------------------------------------------------------------------------
+    // CENAS 18–25: cores e luz de palco. As que seguem a batida usam u_beats (batidas por volta,
+    // inteiro): uma batida = 1/u_beats da volta, então o loop fecha sem emenda.
+    // -------------------------------------------------------------------------
+    float batida(float phase) { return fract(phase * max(u_beats, 1.0)); }
+
+    // 18 · Cor sólida: a cor Principal, parada, sem grão nem vinheta
+    vec3 sceneCorSolida() { return u_primary; }
+
+    // 19 · Pulso: a tela acende na Principal a cada batida e apaga até o Fundo
+    vec3 scenePulso(vec2 p, float phase) {
+      float b = batida(phase);
+      float env = exp(-b * (7.0 / max(u_intensity, 0.2)));
+      env = clamp(env + u_bass * 0.5, 0.0, 1.0);
+      vec3 col = mix(u_bg, u_primary, env);
+      // um respiro de Secundária no centro, bem leve
+      col = mix(col, u_secondary, 0.12 * (1.0 - env) * (1.0 - smoothstep(0.0, 0.9, length(p))));
+      return col;
+    }
+
+    // 20 · Degradê: Principal e Secundária girando devagar (uma volta inteira por loop)
+    vec3 sceneDegrade(vec2 p, float phase) {
+      float a = phase * TAU;
+      vec2 dir = vec2(cos(a), sin(a));
+      float onda = 0.08 * loopNoise(p * 1.2, phase, 0.4, 1.0) * u_intensity;
+      float t = clamp(0.5 + dot(p, dir) * 0.75 / max(u_density, 0.2) + onda, 0.0, 1.0);
+      t = smoothstep(0.0, 1.0, t);
+      vec3 col = mix(u_primary, u_secondary, t);
+      // um pouco do Fundo nas pontas pra não chapar
+      col = mix(col, u_bg, 0.25 * smoothstep(0.35, 1.2, length(p)));
+      return col;
+    }
+
+    // 21 · Strobo: clarão seco na Principal em cada batida, resto no Fundo
+    vec3 sceneStrobo(float phase) {
+      float b = batida(phase);
+      float largura = 0.06 + 0.10 * clamp(u_intensity - 0.3, 0.0, 1.4) / 1.4;
+      float on = step(b, largura);
+      return mix(u_bg, u_primary, on);
+    }
+
+    // 22 · Feixes de luz: canhões vindos de baixo, varrendo na fumaça
+    vec3 sceneFeixes(vec2 fragPx, vec2 p, float phase) {
+      float a = phase * TAU;
+      float aspect = u_res.x / u_res.y;
+      // fumaça de fundo
+      float fum = loopFbm(p * 1.4 + vec2(0.0, -0.6), phase, 0.5) * 0.5 + 0.5;
+      vec3 col = mix(u_bg, u_secondary, 0.10 + 0.18 * fum);
+      float total = 0.0;
+      const int N = 5;
+      for (int i = 0; i < N; i++) {
+        float fi = float(i);
+        float x0 = (fi / float(N - 1) - 0.5) * aspect * 0.85;
+        vec2 origem = vec2(x0, -0.62);
+        // cada canhão balança num número inteiro de vezes por volta
+        float k = mod(fi, 2.0) + 1.0;
+        float ang = 0.55 * sin(a * k + fi * 1.7) * (0.6 + 0.4 * u_intensity);
+        vec2 d = p - origem;
+        float rot = ang;
+        vec2 r = vec2(cos(rot) * d.x - sin(rot) * d.y, sin(rot) * d.x + cos(rot) * d.y);
+        if (r.y <= 0.0) continue;
+        float abertura = 0.05 + 0.09 * u_density * 0.5;
+        float cone = 1.0 - smoothstep(abertura * r.y * 0.4, abertura * r.y * 0.4 + 0.02 + r.y * abertura, abs(r.x));
+        float queda = exp(-r.y * 0.9);
+        total += cone * queda * (0.55 + 0.45 * fum);
+      }
+      total = clamp(total * (1.25 + 0.4 * u_bass), 0.0, 1.6);
+      col = mix(col, u_primary, clamp(total, 0.0, 1.0));
+      col += u_primary * max(total - 1.0, 0.0) * 0.5;
+      // brilho nas bocas dos canhões
+      float boca = smoothstep(0.08, 0.0, abs(p.y + 0.62)) * 0.25;
+      col = mix(col, u_accent, boca * 0.3);
+      float clear = logoClearMask(p);
+      return mix(col, u_bg, clear * 0.6);
+    }
+
+    // 23 · Fumaça: névoa na Principal e na Secundária, subindo devagar
+    vec3 sceneFumaca(vec2 p, float phase) {
+      vec2 q = p * (1.3 * u_density);
+      vec2 w = vec2(
+        loopFbm(q + vec2(3.1, 0.0), phase, 0.55),
+        loopFbm(q + vec2(-1.7, 4.4), phase, 0.55)
+      );
+      float f = loopFbm(q + w * 1.2 * u_intensity + vec2(0.0, -0.4), phase, 0.7) * 0.5 + 0.5;
+      float f2 = loopFbm(q * 2.1 + w * 0.6 + vec2(8.0, 2.0), phase, 0.5) * 0.5 + 0.5;
+      vec3 col = u_bg;
+      col = mix(col, u_secondary, smoothstep(0.30, 0.80, f) * 0.85);
+      col = mix(col, u_primary, smoothstep(0.40, 0.85, f * f2 * 1.6) * 0.85);
+      // mais densa embaixo, como no chão do palco
+      col = mix(u_bg, col, 0.45 + 0.55 * smoothstep(0.7, -0.5, p.y));
+      float clear = logoClearMask(p);
+      return mix(col, u_bg, clear * 0.7);
+    }
+
+    // 24 · Estática: chiado de TV com faixa rolando e cortes de glitch
+    vec3 sceneEstatica(vec2 fragPx, vec2 p, float phase) {
+      float passos = max(u_beats, 1.0) * 6.0;     // quadros de chiado por volta (inteiro)
+      float q = floor(phase * passos);
+      float cel = max(2.0, floor(3.0 / max(u_density, 0.2)));
+      vec2 id = floor(fragPx / cel);
+      // glitch: algumas linhas escorregam de lado em alguns quadros
+      float linha = floor(fragPx.y / (cel * 12.0));
+      float g = hash12(vec2(linha, q * 3.1));
+      if (g > 0.93) id.x += floor((hash12(vec2(q, linha)) - 0.5) * 60.0);
+      float n = hash12(id + vec2(q * 13.7, q * 7.3));
+      // faixa clara rolando de baixo pra cima, uma vez por batida
+      float faixa = fract(v_uv.y - batida(phase));
+      float barra = smoothstep(0.0, 0.08, faixa) * (1.0 - smoothstep(0.08, 0.18, faixa));
+      float v = n * (0.55 + 0.25 * u_intensity) + barra * 0.35;
+      vec3 col = mix(u_bg, u_secondary, smoothstep(0.2, 0.7, v));
+      col = mix(col, u_primary, smoothstep(0.72, 1.0, v));
+      // linhas de varredura
+      col *= 0.82 + 0.18 * sin(fragPx.y * 3.14159);
+      float clear = logoClearMask(p);
+      return mix(col, u_bg, clear * 0.75);
+    }
+
+    // 25 · Faixas: listras largas de cor atravessando, um número inteiro de listras por volta
+    vec3 sceneFaixas(vec2 p, float phase) {
+      float n = max(1.0, floor(3.0 * u_density + 0.5));    // listras na tela
+      float inclina = 0.35 * u_intensity;
+      float x = p.x + p.y * inclina;
+      float s = x * n * 0.5 + phase * 2.0 * n;              // anda 2·n listras por volta
+      float id = floor(s);
+      float f = fract(s);
+      float borda = 0.02 * n;
+      float c = mod(id, 3.0);
+      vec3 a = c < 0.5 ? u_primary : (c < 1.5 ? u_secondary : u_bg);
+      vec3 b = c < 0.5 ? u_secondary : (c < 1.5 ? u_bg : u_primary);
+      vec3 col = mix(a, b, smoothstep(1.0 - borda, 1.0, f));
+      // a batida dá um brilho
+      float env = exp(-batida(phase) * 8.0) * 0.15;
+      col = mix(col, u_primary, env);
+      float clear = logoClearMask(p);
+      return mix(col, u_bg, clear * 0.5);
+    }
+
+    // -------------------------------------------------------------------------
+    // CENAS 26–33: palco de rock. Tudo fecha a volta sem emenda: o que sobe usa duas camadas
+    // que se cruzam (fbmSobe), o que pisca usa a batida (u_beats inteiro por volta).
+    // -------------------------------------------------------------------------
+    // Ruído subindo sem emenda: duas cópias deslocadas de uma volta, cruzando (com a força acertada)
+    float fbmSobe(vec2 p, float phase, float vel) {
+      float a = loopFbm(p + vec2(0.0, -vel * phase), phase, 0.45);
+      float b = loopFbm(p + vec2(0.0, -vel * (phase - 1.0)), phase, 0.45);
+      float w = phase;
+      return (a * (1.0 - w) + b * w) / sqrt((1.0 - w) * (1.0 - w) + w * w);
+    }
+    vec3 quente() { return min(u_primary * 1.3 + vec3(0.2), vec3(1.0)); }
+
+    // 26 · Chamas: fogo subindo do chão do palco
+    vec3 sceneChamas(vec2 p, float phase) {
+      float vel = 0.35 * max(u_beats, 4.0);
+      vec2 q = vec2(p.x * 2.4, p.y * 1.7) * u_density;
+      float n1 = fbmSobe(q, phase, vel);
+      float n2 = fbmSobe(q * 2.1 + vec2(7.3, 2.9), phase, vel * 1.6);
+      float h = p.y + 0.5;
+      // línguas: a altura muda de lado a lado e respira com o ruído
+      float linguas = 0.5 + 0.5 * loopNoise(vec2(p.x * 3.5 * u_density, 0.0), phase, 0.9, 2.0);
+      float altura = (0.25 + 0.35 * linguas) * u_intensity + 0.12 * u_bass + 0.05 * exp(-batida(phase) * 5.0);
+      float f = clamp(1.0 - h / max(altura, 0.05) + n1 * 0.85 + n2 * 0.4, 0.0, 1.2);
+      vec3 col = u_bg;
+      col = mix(col, u_secondary * 0.8, smoothstep(0.02, 0.25, f));
+      col = mix(col, u_primary, smoothstep(0.25, 0.6, f));
+      col = mix(col, quente(), smoothstep(0.7, 1.1, f));
+      col += u_primary * 0.15 * smoothstep(0.25, 0.0, h);   // brasa no chão
+      return mix(col, u_bg, logoClearMask(p) * 0.5);
+    }
+
+    // 27 · Faíscas: brasas subindo, como depois de um pirotécnico
+    vec3 sceneFaiscas(vec2 p, float phase) {
+      float a = phase * TAU;
+      vec3 col = mix(u_bg, u_secondary, 0.18 * smoothstep(0.2, -0.6, p.y));
+      float total = 0.0;
+      for (int layer = 0; layer < 3; layer++) {
+        float fl = float(layer);
+        float escala = (9.0 - fl * 2.5) * u_density;
+        float linhas = 8.0 * (1.0 + fl);                 // casas que sobem por volta (inteiro)
+        vec2 uv = p * escala + vec2(fl * 3.7, 0.0);
+        uv.y -= phase * linhas;
+        vec2 id = floor(uv);
+        id.y = mod(id.y, linhas);                         // repete a cada volta: sem emenda
+        vec2 gv = fract(uv) - 0.5;
+        float r1 = hash12(id + vec2(fl * 13.1, 0.7));
+        if (r1 < 0.55) continue;
+        float r2 = hash12(id + vec2(4.7, fl * 7.9));
+        float r3 = hash12(id + vec2(fl * 2.1, 9.3));
+        vec2 c = (vec2(r2, r3) - 0.5) * 0.5;
+        c.x += 0.15 * sin(a * (1.0 + floor(r2 * 3.0)) + r1 * TAU);
+        float d = length((gv - c) * vec2(1.0, 0.5));       // esticada: rastro
+        float tam = 0.05 + 0.035 * fl;
+        float pisca = 0.6 + 0.4 * sin(a * (2.0 + floor(r3 * 4.0)) + r2 * TAU);
+        total += exp(-d * d / (tam * tam)) * pisca * (0.9 + 0.4 * fl);
+      }
+      total *= smoothstep(0.62, -0.1, p.y) * (0.8 + 0.4 * u_intensity) * (1.0 + 0.5 * u_bass);
+      col = mix(col, u_secondary, clamp(total * 0.6, 0.0, 1.0));
+      col = mix(col, u_primary, clamp(total - 0.35, 0.0, 1.0));
+      col += quente() * max(total - 1.0, 0.0) * 0.4;
+      return col;
+    }
+
+    // 28 · Tempestade: nuvens pesadas e raio caindo em algumas batidas
+    vec3 sceneTempestade(vec2 p, float phase) {
+      float nb = max(u_beats, 1.0);
+      float idx = floor(phase * nb);
+      float b = fract(phase * nb);
+      float temRaio = (idx < 0.5 || hash12(vec2(idx, 7.7)) > 0.55) ? 1.0 : 0.0;
+      float env = temRaio * (exp(-b * 10.0) + 0.7 * exp(-abs(b - 0.14) * 45.0)) * (0.7 + 0.5 * u_intensity);
+      float n = loopFbm(p * vec2(1.4, 2.2) * u_density + vec2(0.0, 1.3), phase, 0.55) * 0.5 + 0.5;
+      float ceu = smoothstep(0.3, 0.9, n) * smoothstep(-0.5, 0.4, p.y);
+      vec3 col = mix(u_bg, u_secondary * 0.6, ceu * 0.7);
+      // o raio: zigue-zague de cima até um ponto sorteado
+      float seed = hash12(vec2(idx, 9.4)) * 50.0;
+      float x0 = (hash12(vec2(idx, 3.1)) - 0.5) * 1.2;
+      float y = p.y;
+      float xb = x0 + 0.10 * snoise(vec4(y * 3.0, seed, 0.0, 0.0)) + 0.035 * snoise(vec4(y * 11.0, seed + 3.0, 0.0, 0.0));
+      float fim = -0.5 + 0.4 * hash12(vec2(idx, 5.5));
+      float dentro = smoothstep(fim - 0.02, fim + 0.05, y);
+      float dx = abs(p.x - xb);
+      float lado = hash12(vec2(idx, 1.3)) > 0.5 ? 0.6 : -0.6;
+      float xg = xb + (0.1 - y) * lado + 0.03 * snoise(vec4(y * 9.0, seed + 7.0, 0.0, 0.0));
+      float galho = exp(-abs(p.x - xg) * 300.0) * step(y, 0.1) * smoothstep(-0.25, -0.1, y);
+      float raio = (exp(-dx * 260.0) + exp(-dx * 18.0) * 0.45 + galho * 0.7) * dentro * env;
+      col = mix(col, u_secondary, clamp(env * 0.35 * (0.4 + ceu), 0.0, 1.0));
+      col = mix(col, u_primary, clamp(env * ceu * 0.45, 0.0, 1.0));
+      col += quente() * raio;
+      return col;
+    }
+
+    // 29 · Contraluz: luz forte atrás da banda (vira silhueta), com raios e poeira
+    vec3 sceneContraluz(vec2 p, float phase) {
+      float a = phase * TAU;
+      vec2 d = p - vec2(0.0, -0.42);
+      float r = length(d * vec2(0.85, 1.25));
+      float ang = atan(d.x, d.y);
+      float respira = 1.0 + 0.18 * exp(-batida(phase) * 4.0) * u_intensity + 0.2 * u_bass;
+      float n = loopNoise(vec2(ang * 2.0, 0.0), phase, 0.6, 1.0);
+      float raios = pow(0.5 + 0.5 * sin(ang * floor(14.0 * u_density) + a + n * 2.0), 6.0);
+      float glow = exp(-r * 3.2) * respira;
+      float nucleo = exp(-r * 12.0) * respira;
+      vec3 col = u_bg;
+      col = mix(col, u_secondary, clamp(glow * 0.9 + raios * glow * 0.75, 0.0, 1.0));
+      col = mix(col, u_primary, clamp(nucleo + raios * glow * 0.8, 0.0, 1.0));
+      col += quente() * nucleo * 0.6;
+      float poeira = loopNoise(p * 9.0, phase, 0.8, 2.0);
+      col += u_primary * smoothstep(0.55, 0.9, poeira) * glow * 0.25;
+      return col;
+    }
+
+    // 30 · Blinder: parede de lâmpadas que estouram na batida, num padrão diferente a cada uma
+    vec3 sceneBlinder(vec2 p, float phase) {
+      float nb = max(u_beats, 1.0);
+      float idx = floor(phase * nb);
+      float b = fract(phase * nb);
+      float env = exp(-b * (5.0 / max(u_intensity, 0.2)));
+      float aspect = u_res.x / u_res.y;
+      float linhas = max(2.0, floor(3.0 * u_density + 0.5));
+      float cel = 1.0 / linhas;
+      float colunas = floor(aspect / cel);
+      vec2 uv = (p + vec2(aspect * 0.5, 0.5)) / cel;
+      uv.x -= (aspect / cel - colunas) * 0.5;
+      vec2 id = floor(uv);
+      vec2 gv = fract(uv) - 0.5;
+      float existe = (id.x < 0.0 || id.x >= colunas) ? 0.0 : 1.0;
+      float padrao = mod(idx, 4.0);
+      float on = 1.0;
+      if (padrao > 0.5 && padrao < 1.5) on = mod(id.x + id.y, 2.0);
+      else if (padrao > 1.5 && padrao < 2.5) on = mod(id.x + idx, 3.0) < 0.5 ? 1.0 : 0.0;
+      else if (padrao > 2.5) on = 1.0 - mod(id.x + id.y, 2.0);
+      float acesa = on * env * existe;
+      float d = length(gv);
+      float lente = smoothstep(0.34, 0.30, d) * existe;
+      float aro = (smoothstep(0.42, 0.38, d) * existe) - lente;
+      vec3 col = u_bg;
+      col = mix(col, u_secondary * 0.35, aro);
+      col = mix(col, mix(u_secondary * 0.22, u_primary, acesa), lente);
+      col += quente() * exp(-d * d * 40.0) * acesa;
+      col += u_primary * exp(-d * 3.5) * acesa * 0.45;
+      return col;
+    }
+
+    // 31 · Lasers: dois leques saindo dos cantos de baixo, varrendo e se cruzando
+    vec3 sceneLasers(vec2 p, float phase) {
+      float a = phase * TAU;
+      float aspect = u_res.x / u_res.y;
+      float haze = loopFbm(p * 2.0, phase, 0.5) * 0.5 + 0.5;
+      vec3 col = mix(u_bg, u_secondary, 0.08 * haze);
+      float env = 0.65 + 0.35 * exp(-batida(phase) * 6.0);
+      float n = max(2.0, floor(7.0 * u_density));
+      float total = 0.0;
+      for (int s = 0; s < 2; s++) {
+        float fs = float(s);
+        float lado = fs * 2.0 - 1.0;
+        vec2 d = p - vec2(lado * aspect * 0.42, -0.5);
+        float ang = atan(d.x, d.y);
+        float centro = -lado * 0.35 + 0.45 * sin(a * (1.0 + fs) + fs * 1.3);
+        float abre = 0.9 + 0.5 * sin(a * 2.0 + fs);
+        float x = (ang - centro) / abre;
+        float fino = abs(fract(x * n + 0.5) - 0.5) * abre / n;
+        float dist = fino * length(d);
+        total += (exp(-dist * 500.0) + 0.35 * exp(-dist * 60.0)) * step(abs(x), 0.5);
+      }
+      total *= env * (0.8 + 0.4 * u_intensity);
+      col = mix(col, u_primary, clamp(total * (0.4 + 0.6 * haze), 0.0, 1.0));
+      col += quente() * max(total - 1.0, 0.0) * 0.5;
+      return col;
+    }
+
+    // 32 · Paredão: parede de caixas de guitarra, os cones socando na batida
+    vec3 sceneParedao(vec2 fragPx, vec2 p, float phase) {
+      float soco = exp(-batida(phase) * 7.0) * (0.6 + 0.4 * u_intensity) + u_bass * 0.6;
+      float aspect = u_res.x / u_res.y;
+      float linhas = max(1.0, floor(2.0 * u_density + 0.5));
+      float cab = 1.0 / linhas;
+      float colunas = floor(aspect / cab);
+      vec2 uv = (p + vec2(aspect * 0.5, 0.5)) / cab;
+      uv.x -= (aspect / cab - colunas) * 0.5;
+      vec2 id = floor(uv);
+      vec2 gv = fract(uv);
+      if (id.x < 0.0 || id.x >= colunas) return u_bg * 0.6;
+      float borda = 0.05;
+      float dentro = step(borda, gv.x) * step(gv.x, 1.0 - borda) * step(borda, gv.y) * step(gv.y, 1.0 - borda);
+      float trama = 0.5 + 0.5 * sin(fragPx.x * 1.6) * sin(fragPx.y * 1.6);
+      vec3 caixa = mix(u_bg, u_secondary, 0.10);
+      vec3 tela = mix(u_bg, u_secondary, 0.16 + 0.08 * trama);
+      vec3 col = mix(caixa, tela, dentro);
+      vec2 cv = fract((gv - borda) / (1.0 - 2.0 * borda) * 2.0) - 0.5;   // 4 cones por caixa
+      float r = length(cv);
+      float raio = 0.40 * (1.0 + 0.05 * soco);
+      float cone = smoothstep(raio, raio - 0.02, r) * dentro;
+      float aneis = 0.5 + 0.5 * cos((r / raio) * 18.0 - soco * 3.0);
+      vec3 c = mix(u_bg * 0.8, u_secondary * 0.8, aneis * 0.45 + (1.0 - r / raio) * 0.35);
+      c = mix(c, u_primary * 0.7, smoothstep(raio - 0.05, raio - 0.02, r) * 0.6);   // aro do cone
+      c = mix(c, u_primary * (0.5 + 0.6 * soco), smoothstep(0.13, 0.11, r));
+      c += u_primary * 0.25 * soco * (1.0 - r / raio);
+      return mix(col, c, cone);
+    }
+
+    // 33 · Filme velho: projeção tremida, riscos, poeira e borda queimada (pra balada)
+    vec3 sceneFilmeVelho(vec2 fragPx, vec2 p, float phase) {
+      float quadros = max(u_beats, 1.0) * 6.0;
+      float q = floor(phase * quadros);
+      float aspect = u_res.x / u_res.y;
+      vec2 pp = p + (vec2(hash12(vec2(q, 1.0)), hash12(vec2(q, 2.0))) - 0.5) * 0.006;
+      float img = loopFbm(pp * 1.2 * u_density, phase, 0.35) * 0.5 + 0.5;
+      vec3 col = mix(u_bg, u_secondary, smoothstep(0.25, 0.85, img));
+      col = mix(col, u_primary, smoothstep(0.6, 0.95, img) * 0.6);
+      col *= 0.88 + 0.12 * hash12(vec2(q, 3.0));
+      float vaza = loopNoise(vec2(p.x * 0.8 - 1.0, p.y * 0.5), phase, 0.7, 1.0);
+      col = mix(col, quente(), smoothstep(0.35, 0.9, vaza) * smoothstep(-0.2, 0.9, abs(p.x)) * 0.45 * u_intensity);
+      float qs = floor(q / 3.0);
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        if (hash12(vec2(qs, 10.0 + fi)) < 0.4) continue;
+        float x = (hash12(vec2(qs, 4.0 + fi)) - 0.5) * aspect;
+        float d = abs(p.x - x - 0.002 * sin(p.y * 30.0 + fi));
+        col = mix(col, quente(), exp(-d * 1500.0) * 0.6);
+      }
+      col = mix(col, u_bg * 0.3, step(0.9985, hash12(floor(fragPx / 3.0) + q * 17.0)));
+      col *= 1.0 - smoothstep(0.45, 0.85, length(p * vec2(0.8, 1.1))) * 0.7;
+      col += (hash12(fragPx + q * 31.0) - 0.5) * 0.08 * u_intensity;
+      return col;
+    }
+
     void main() {
       vec2 rawPx = gl_FragCoord.xy;
       vec2 fragPx = applySymmetryPx(rawPx);
@@ -855,7 +1314,28 @@ window.MI_SHADERS = {
       else if (u_scene == 12) col = sceneCamaraCubica(fragPx, p, u_phase);
       else if (u_scene == 13) col = sceneEspectroSolido(fragPx, p, u_phase);
       else if (u_scene == 14) col = sceneCampoEstelar(fragPx, p, u_phase);
-      else                    col = sceneXadrezCinetico(fragPx, p, u_phase);
+      else if (u_scene == 15) col = sceneXadrezCinetico(fragPx, p, u_phase);
+      else if (u_scene == 16) col = sceneCarregando(fragPx, p, u_phase);
+      else if (u_scene == 17) col = sceneSangue(fragPx, p, u_phase);
+      else if (u_scene == 18) col = sceneCorSolida();
+      else if (u_scene == 19) col = scenePulso(p, u_phase);
+      else if (u_scene == 20) col = sceneDegrade(p, u_phase);
+      else if (u_scene == 21) col = sceneStrobo(u_phase);
+      else if (u_scene == 22) col = sceneFeixes(fragPx, p, u_phase);
+      else if (u_scene == 23) col = sceneFumaca(p, u_phase);
+      else if (u_scene == 24) col = sceneEstatica(fragPx, p, u_phase);
+      else if (u_scene == 25) col = sceneFaixas(p, u_phase);
+      else if (u_scene == 26) col = sceneChamas(p, u_phase);
+      else if (u_scene == 27) col = sceneFaiscas(p, u_phase);
+      else if (u_scene == 28) col = sceneTempestade(p, u_phase);
+      else if (u_scene == 29) col = sceneContraluz(p, u_phase);
+      else if (u_scene == 30) col = sceneBlinder(p, u_phase);
+      else if (u_scene == 31) col = sceneLasers(p, u_phase);
+      else if (u_scene == 32) col = sceneParedao(fragPx, p, u_phase);
+      else                    col = sceneFilmeVelho(fragPx, p, u_phase);
+
+      // Cor sólida é só a cor: sem vinheta, grão nem strobo
+      if (u_scene == 18) { gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0); return; }
 
       // Configurable concert framing vignette
       if (u_vignette > 0.001) {
