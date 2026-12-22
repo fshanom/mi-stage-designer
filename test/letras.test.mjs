@@ -103,3 +103,18 @@ test('cada frase pode ter tamanho e lugar no telão; o normal não fica guardado
   assert.deepEqual(simples(L.quadroDe({ tam: 1, x: 0.5, y: 0.5 })), {});
   assert.deepEqual(simples(L.quadroDe({ tam: 9 })), { tam: 3 });
 });
+
+test('frase com fonte própria (colada de outra música): a fonte vai pro telão e sobrevive ao realinhar', () => {
+  const linhas = L.analisarTexto('Primeira\nSegunda');
+  const tempos = [
+    { chave: linhas[0].chave, inicio: 1, fim: 3, palavras: null },
+    { chave: linhas[1].chave, inicio: 4, fim: 6, palavras: null, tp: { fonte: 'grenze', caixa: 'alta' } }
+  ];
+  assert.equal(L.linhaNoTempo(linhas, tempos, 2, 10).tipografia, null);
+  const tp = simples(L.linhaNoTempo(linhas, tempos, 5, 10).tipografia);
+  assert.equal(tp.fonte, 'grenze');
+  assert.equal(tp.caixa, 'alta');
+  assert.equal(tp.italica, 'newsreader'); // o que não veio fica no padrão
+  const re = simples(L.realinhar(L.analisarTexto('Primeira\nSegunda mudada'), tempos));
+  assert.deepEqual(re[1].tp, { fonte: 'grenze', caixa: 'alta' });
+});

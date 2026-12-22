@@ -250,7 +250,7 @@
       } else if (j < antigos.length && !linhas.slice(i + 1).some((l) => l.chave === antigos[j].chave)) {
         const a = antigos[j];
         const palavras = Array.isArray(a.palavras) && a.palavras.length === linhas[i].palavras.length ? a.palavras : null;
-        res.push({ chave, inicio: a.inicio ?? null, fim: a.fim ?? null, palavras, ...quadroDe(a) });
+        res.push({ chave, inicio: a.inicio ?? null, fim: a.fim ?? null, palavras, ...quadroDe(a), ...(a.tp ? { tp: a.tp } : {}) });
         j += 1;
       } else {
         res.push({ chave, inicio: null, fim: null, palavras: null });
@@ -323,6 +323,8 @@
       inicio: tempo.inicio,
       fim,
       quadro: { tam: 1, x: 0.5, y: 0.5, ...quadroDe(tempo) },
+      // Frase colada de outra música: traz a fonte e a caixa de lá
+      tipografia: tempo.tp ? tipografiaDe({ tipografia: tempo.tp }) : null,
       entrada: clamp01((t - tempo.inicio) / ENTRADA),
       saida: Number.isFinite(fim) ? clamp01((fim - t) / SAIDA) : 1,
       palavras: tp.map((tk) => clamp01((t - tk) / ACENDER)),

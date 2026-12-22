@@ -106,6 +106,11 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-faixa .lt-acento.flash.sel { box-shadow: 0 0 0 2px var(--funeral), 0 0 0 4px var(--diagnostico); }
 .lt-faixa .lt-acento.strobo { background: var(--anedonia); }
 .lt-acento .ic { pointer-events: none; }
+.lt-acento .lt-ac-borda { position: absolute; top: 0; bottom: 0; width: 5px; cursor: ew-resize; z-index: 1; border-radius: 3px; }
+.lt-acento .lt-ac-borda.ini { left: 0; }
+.lt-acento .lt-ac-borda.fim { right: 0; }
+.lt-acento:hover .lt-ac-borda, .lt-acento.sel .lt-ac-borda { background: rgba(232, 227, 209, 0.45); }
+.lt-acento.flash:hover .lt-ac-borda, .lt-acento.flash.sel .lt-ac-borda { background: rgba(17, 19, 20, 0.4); }
 /* Flash ou strobo com cor ou cena própria: a faixa de baixo mostra qual */
 .lt-faixa .lt-acento.com-cor { border-bottom: 4px solid var(--cor-acento); }
 .lt-luz-acento { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
@@ -127,7 +132,11 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-cursor { position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--perigo); pointer-events: none; will-change: transform; }
 
 /* Altura fixa: a linha do tempo não pode pular enquanto se clica nela */
-.lt-inspetor { display: flex; flex-direction: column; gap: 10px; height: 172px; }
+/* O que não couber rola aqui dentro, em vez de sair do quadro */
+.lt-inspetor { display: flex; flex-direction: column; gap: 10px; height: 172px; overflow: hidden auto; }
+.lt-inspetor > :not(.lt-colunas) { flex-shrink: 0; }
+.lt-inspetor::-webkit-scrollbar { width: 8px; }
+.lt-inspetor::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
 .lt-inspetor > .row:first-child { min-height: 30px; }
 .lt-titulo { font-size: 14px; font-weight: 600; margin-right: 4px; }
 .lt-juntas { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; margin-right: 6px; }
@@ -137,6 +146,9 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-inspetor kbd { font: inherit; font-size: 10px; opacity: 0.65; }
 .lt-sep { width: 1px; background: var(--borda-forte); margin: 0 4px; }
 
+.lt-rotulos .lt-rotulo-letra { align-self: center; justify-self: start; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: var(--cinza-claro); cursor: pointer; text-decoration: underline dotted rgba(232, 227, 209, 0.35); text-underline-offset: 3px; }
+.lt-rotulos .lt-rotulo-letra:hover { color: var(--diagnostico); }
+.lt-editar-linha.nova::placeholder { color: var(--cinza-claro); }
 .lt-rotulos .lt-pincel { display: flex; align-items: center; gap: 2px; }
 .lt-pincel button { width: 22px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--cinza-claro); cursor: pointer; display: grid; place-items: center; }
 .lt-pincel button:first-of-type { margin-left: auto; }
@@ -156,9 +168,19 @@ body.tela-show .botao-acao { padding: 6px 8px; border-radius: 12px; min-width: 0
 .lt-faixa.lt-letra .lt-borda:hover { background: var(--diagnostico) !important; }
 .lt-faixa.lt-letra .lt-linha.midia { font-style: italic; color: var(--cinza-claro); }
 .lt-faixa.lt-letra .lt-linha.sel { background: var(--diagnostico); color: var(--funeral); }
-.lt-quadro-frase { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 8px; }
-.lt-qf-col { display: flex; flex-direction: column; gap: 6px; }
-.lt-qf-col .lt-campo input[type="range"] { width: 180px; }
+.lt-quadro-frase { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+.lt-qf-col, .lt-qf-fontes { display: grid; gap: 4px; }
+/* Rótulo e controle em colunas: os três controles começam alinhados */
+.lt-qf-col .lt-campo { display: grid; grid-template-columns: 56px 150px 38px; }
+.lt-qf-col .lt-campo input[type="range"] { width: 100%; min-width: 0; }
+.lt-qf-fontes .lt-campo { display: grid; grid-template-columns: 80px 190px; }
+.lt-qf-fontes select.campo { width: 100%; min-width: 0; padding: 4px 28px 4px 10px; text-overflow: ellipsis; }
+.lt-qf-caixa { display: grid; grid-template-columns: auto auto; gap: 6px; }
+.lt-inspetor .lt-qf-caixa .chip-btn { justify-content: center; }
+.lt-qf-fontes .lt-campo > span { white-space: nowrap; }
+.lt-qf-acoes { min-width: 0; }
+.lt-qf-acoes .btn { flex-shrink: 0; }
+.lt-qf-acoes .dica { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt-qf-valor { min-width: 38px; font-variant-numeric: tabular-nums; color: var(--diagnostico); }
 .lt-qf-lugar { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 22px); gap: 3px; padding: 4px; border: 1px solid var(--borda-media); border-radius: 6px; aspect-ratio: 16 / 9; }
 .lt-qf-lugar button { border: 0; border-radius: 3px; background: var(--funeral-3); color: var(--cinza-claro); font-size: 11px; cursor: pointer; }
@@ -251,3 +273,53 @@ body.vendo-no-ar .lt-nome, body.vendo-no-ar .lt-pos { display: none; }
 /* ---------- Mover um clip do telão inteiro ---------- */
 .lt-faixa.lt-telao .lt-bloco:not(.vago) { cursor: grab; touch-action: none; }
 .lt-faixa.lt-telao .lt-bloco.movendo { cursor: grabbing; z-index: 3; opacity: 0.85; outline: 2px solid var(--diagnostico); outline-offset: -2px; box-shadow: 0 0 12px rgba(0, 0, 0, 0.6); }
+/* A frase anda inteira arrastada pelo meio */
+.lt-faixa.lt-letra .lt-linha { cursor: grab; }
+.lt-faixa.lt-letra .lt-linha.arrastando { cursor: grabbing; opacity: 0.85; z-index: 4; }
+.com-lamina .lt-faixa.lt-letra, .com-lamina .lt-faixa.lt-letra * { cursor: crosshair; }
+
+/* Janela estreita: o painel da frase encolhe pra continuar numa linha só */
+@media (max-width: 1240px) {
+  .lt-quadro-frase { gap: 8px 14px; }
+  .lt-qf-col .lt-campo { grid-template-columns: 52px 88px 38px; }
+  .lt-qf-fontes .lt-campo { grid-template-columns: 74px 130px; }
+  .lt-qf-caixa .chip-btn { padding: 5px 8px; }
+  .lt-topo { gap: 3px; }
+  .lt-topo .btn.sm { padding-left: 9px; padding-right: 9px; }
+}
+/* Os botões "No ar" e "Tocar daqui" também entram nessa barra: os outros ficam só com o ícone antes de faltar lugar */
+@media (max-width: 1420px) { .lt-topo .lt-longo { display: none; } }
+@media (max-width: 1100px) { .lt-topo [data-l="tocar"] span { display: none; } .lt-grade-escolha select { width: 74px; } }
+/* Janela bem baixa: os painéis de baixo dão altura pro resto caber */
+body.tela-show #principal { overflow: hidden auto; }
+@media (max-height: 700px) {
+  body.tela-show.na-mao:not(.show-editando) #botoeira { height: 146px; }
+  body.tela-show #principal { grid-template-rows: auto minmax(48px, 1fr) auto auto; }
+  .lt-inspetor { height: 146px; gap: 6px; }
+}
+
+/* Prévia da luz baixa (editando em janela pequena): os refletores numa fila só, no tamanho que cabe */
+body.tela-show #palco { container: palco / size; }
+@container palco (max-height: 110px) {
+  .palco-refletores { flex-wrap: nowrap; gap: 12px; }
+  .refletor small { display: none; }
+  body.tela-show .lente { width: min(46px, 80cqh); height: min(46px, 80cqh); }
+  .palco-fila .barra { gap: 2px; padding: 2px; }
+  .palco-fila .barra i { width: 8px; height: 8px; }
+}
+
+/* Cenas do acento numa fila que rola de lado */
+.lt-luz-acento .lt-campo { flex-shrink: 0; white-space: nowrap; }
+.lt-luz-acento { margin-top: 0; }
+.lt-cenas-fila { flex: 1; min-width: 0; flex-wrap: nowrap; overflow: auto hidden; padding-bottom: 3px; }
+.lt-cenas-fila .chip-btn { flex-shrink: 0; }
+.lt-cenas-fila::-webkit-scrollbar { height: 5px; }
+.lt-cenas-fila::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+@media (max-width: 1240px) { .lt-inspetor .chip-btn { padding: 5px 8px; } }
+
+/* As linhas do painel não encolhem uma em cima da outra: a coluna rola */
+.lt-inspetor .lt-col { overflow: hidden auto; }
+.lt-inspetor .lt-col > .row, .lt-inspetor .lt-minis { flex-shrink: 0; }
+.lt-inspetor .lt-col::-webkit-scrollbar { width: 6px; }
+.lt-inspetor .lt-col::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+.lt-entrada .chips + .row { margin-top: 10px; }

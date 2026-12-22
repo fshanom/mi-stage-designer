@@ -6,14 +6,15 @@ import { icone } from './icones.js';
 
 let rodando = false;
 
+const LER = '<span class="lt-longo">Ler do Reaper</span>'; // em janela estreita fica só o ícone
 const htmlBotao = (texto = 'Sincronizar') => `${icone('refresh-cw', 13)} ${rodando ? 'Buscando…' : texto}`;
 
 /** Na linha do tempo: lê os markers do Reaper e conta o que mudou nessa música. */
 export const htmlLerDoReaper = id =>
-  `<button class="btn secundario sm" data-sincronizar="${id}" title="Busca agora os markers, os compassos e o BPM dessa região no Reaper" ${rodando ? 'disabled' : ''}>${htmlBotao('Ler do Reaper')}</button>`;
+  `<button class="btn secundario sm" data-sincronizar="${id}" title="Busca agora os markers, os compassos e o BPM dessa região no Reaper" ${rodando ? 'disabled' : ''}>${htmlBotao(LER)}</button>`;
 
 export const htmlSync = () => `
-  <div class="row entre">
+  <div class="row entre quebra">
     <span class="dica" data-sync-estado></span>
     <button class="btn secundario sm" data-sincronizar title="Busca agora o setlist do MI Playback" ${rodando ? 'disabled' : ''}>${htmlBotao()}</button>
   </div>`;
@@ -26,7 +27,7 @@ export function marcarSync(v) {
 }
 
 function pintar() {
-  document.querySelectorAll('[data-sincronizar]').forEach(b => { b.disabled = rodando; b.innerHTML = htmlBotao(b.dataset.sincronizar ? 'Ler do Reaper' : undefined); });
+  document.querySelectorAll('[data-sincronizar]').forEach(b => { b.disabled = rodando; b.innerHTML = htmlBotao(b.dataset.sincronizar ? LER : undefined); });
 }
 
 document.addEventListener('click', async e => {

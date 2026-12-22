@@ -210,6 +210,21 @@ export function tirar(m, lista, item, juntas) {
 }
 
 /** Leva o item pra outro lugar; os irmãos andam a mesma distância. Troca em cima de troca: fica a movida. */
+/** Muda o começo e o fim de um acento (em semínimas); os irmãos andam e esticam igual. */
+export function esticarAcento(m, item, inicio, fim, juntas) {
+  const mapa = mapaDa(m);
+  const quem = new Set(irmaos(m, 'acentos', item, juntas));
+  const anda = arred(inicio) - item.qn;
+  const dur = arred(Math.max(0.125, fim - inicio));
+  aplicar(m, {
+    acentos: m.acentos.map(x => {
+      if (!quem.has(x)) return x;
+      const q = arred(Math.max(0, Math.min(mapa.qn - 0.125, x.qn + anda)));
+      return { ...x, qn: q, dur, preso: prender(mapa, q) };
+    })
+  });
+}
+
 export function mover(m, lista, item, qn, juntas) {
   moverVarios(m, lista, [item], arred(qn) - item.qn, juntas);
 }

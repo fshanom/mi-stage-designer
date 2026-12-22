@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fimDoTamanho, mapaDa, mapaDaRegiao, tamanhoDe } from '../public/mapa.js';
-import { cortar, porNoVazio, apagarNaParte, apagarTroca, apagarVarios, colar, copiar, copiarParte, irmaos, moverVarios, limparParte, mover, moverBloco, mudar, porAcento, porCena, porTamanho, porVisual, tirar } from '../public/editar-luz.js';
+import { cortar, esticarAcento, porNoVazio, apagarNaParte, apagarTroca, apagarVarios, colar, copiar, copiarParte, irmaos, moverVarios, limparParte, mover, moverBloco, mudar, porAcento, porCena, porTamanho, porVisual, tirar } from '../public/editar-luz.js';
 import { limparVisual } from '../public/telao.js';
 import { sincronizar } from '../lib/repertorio.mjs';
 import { limparMusicas } from '../lib/dados.mjs';
@@ -284,4 +284,16 @@ test('lâmina no telão: a saída fica com o pedaço de trás (é ele que sai pr
   assert.deepEqual(m.telao.map(v => v.saida?.tipo ?? null), [null, 'fade', null]);
   const guardado = limparMusicas({ musicas: [{ ...m, id: 'x', nome: 'X' }] }).musicas[0].telao;
   assert.deepEqual(guardado[1].saida, { tipo: 'fade', batidas: 2 }, 'o disco guarda a saída');
+});
+
+test('as pontas do acento mudam o começo e o fim; nos refrões iguais também', () => {
+  const m = nova();
+  porAcento(m, 90, 'strobo', 1, true);
+  assert.deepEqual(m.acentos.map(a => [a.qn, a.dur]), [[90, 1], [174, 1]]);
+  esticarAcento(m, m.acentos[0], 90, 94, true); // o fim vai pra 4 batidas
+  assert.deepEqual(m.acentos.map(a => [a.qn, a.dur]), [[90, 4], [174, 4]]);
+  esticarAcento(m, m.acentos[0], 88, 94, true); // o começo volta 2, o fim fica
+  assert.deepEqual(m.acentos.map(a => [a.qn, a.dur]), [[88, 6], [172, 6]]);
+  esticarAcento(m, m.acentos[0], 88, 88, false); // não some: no mínimo 1/32
+  assert.deepEqual(m.acentos.map(a => [a.qn, a.dur]), [[88, 0.125], [172, 6]]);
 });

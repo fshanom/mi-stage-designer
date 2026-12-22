@@ -599,7 +599,7 @@
 
   /** Medidas da linha atual na tela (usadas pro respiro e pro desenho). */
   function layoutLetra(ctx, w, h, est, tipografia) {
-    const tp = tipografia || L().TIPOGRAFIA_PADRAO;
+    const tp = est.tipografia || tipografia || L().TIPOGRAFIA_PADRAO; // a frase pode ter a fonte de outra música
     const linha = L().aplicarCaixa(est.linha, tp.caixa);
     const q = est.quadro || { tam: 1, x: 0.5, y: 0.5 };
     const inicial = Math.min(w * 0.058, h * 0.1) * q.tam;

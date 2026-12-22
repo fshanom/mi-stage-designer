@@ -328,6 +328,27 @@ export async function mudarQuadroDasLinhas(m, indices, campos) {
   }
   return gravarLetra({ ...f, tempos });
 }
+/** Fonte e caixa da frase i: { tp (o que vale), propria (true se não é a da música) }. */
+export function tipografiaDaLinha(m, i) {
+  const f = letraDe(m);
+  const t = f && L.realinhar(L.analisarTexto(f.texto), f.tempos)[i];
+  return { tp: tipografiaDaFrase(f || {}, t), propria: !!t?.tp, musica: L.tipografiaDe(f) };
+}
+/** Muda a fonte (fonte, italica, gotica) ou a caixa de frases. campo null: voltam à da música. */
+export async function mudarTipografiaDasLinhas(m, indices, campo, valor) {
+  const f = letraDe(m);
+  if (!f) return null;
+  const daMusica = L.tipografiaDe(f);
+  const tempos = L.realinhar(L.analisarTexto(f.texto), f.tempos).map(t => ({ ...t }));
+  for (const i of indices) {
+    const t = tempos[i];
+    if (!t) continue;
+    const nova = campo ? L.tipografiaDe({ tipografia: { ...tipografiaDaFrase(f, t), [campo]: valor } }) : daMusica;
+    if (mesmaTipografia(nova, daMusica)) delete t.tp; // igual à da música: não fica guardada
+    else t.tp = nova;
+  }
+  return gravarLetra({ ...f, tempos });
+}
 /** As frases com o mesmo texto (o refrão que se repete), pra mudar todas juntas. */
 export function frasesIguais(m, i) {
   const f = letraDe(m);
@@ -429,18 +450,44 @@ export function copiarLinha(m, i, dur) {
     nome: l.midia ? (l.midia.nome || 'Logo') : l.texto.replace(/\*/g, ''),
     dur: Number.isFinite(fim) ? fim - t.inicio : 4,
     palavras: marcadas ? t.palavras.map(p => p - t.inicio) : null,
-    quadro: L.quadroDe(t)
+    quadro: L.quadroDe(t),
+    tipografia: tipografiaDaFrase(f, t)
   };
 }
+/** A fonte e a caixa que valem numa frase: as dela (colada de outra música) ou as da música. */
+function tipografiaDaFrase(f, t) {
+  return L.tipografiaDe({ tipografia: t?.tp || f.tipografia });
+}
+const mesmaTipografia = (a, b) => ['fonte', 'italica', 'gotica', 'caixa'].every(k => a[k] === b[k]);
 /** Cola a frase copiada começando no segundo `seg`: entra no texto logo depois da frase que vem antes. */
 export async function colarLinha(m, copia, seg, dur) {
   const f = letraDe(m);
   if (!f) return { erro: 'Essa música ainda não tem letra: cria na aba Letras' };
+  return porFrase(f, copia, seg, dur);
+}
+/**
+ * Escreve uma frase nova começando no segundo `seg`, durando `quanto` segundos. Música sem letra
+ * ainda: cria a letra dela (a aba Letras passa a mostrar).
+ */
+export async function escreverLinha(m, texto, seg, quanto, dur) {
+  const limpo = String(texto || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!limpo) return { erro: 'Frase vazia' };
+  let f = letraDe(m);
+  let nova = null; // a letra criada agora, ainda vazia (pro ⌘Z)
+  if (!f) {
+    if (!m.regiao) return { erro: 'A música não tem região no Reaper: cria a letra na aba Letras' };
+    const id = `${L.slug(m.nome || m.regiao) || 'musica'}-${Math.random().toString(16).slice(2, 6)}`;
+    f = nova = { id, nome: m.nome || m.regiao, regiao: m.regiao, duracao: Number.isFinite(dur) ? dur : null, estilo: 'palavra', visual: null, texto: '', tempos: [], audio: null };
+  }
+  const r = await porFrase(f, { texto: limpo, dur: quanto, palavras: null, quadro: {} }, seg, dur);
+  return { ...r, nova };
+}
+async function porFrase(f, copia, seg, dur, confianca = null) {
   const linhas = L.analisarTexto(f.texto || '');
   const tempos = L.realinhar(linhas, f.tempos || []).map(t => ({ ...t }));
   let antes = -1;
   tempos.forEach((t, x) => { if (L.marcado(t.inicio) && t.inicio <= seg + 0.01 && (antes < 0 || t.inicio >= tempos[antes].inicio)) antes = x; });
-  const fonte = String(f.texto || '').split(/\r?\n/);
+  const fonte = f.texto ? String(f.texto).split(/\r?\n/) : []; // letra vazia: sem linha em branco no começo
   const j = antes + 1; // índice da frase nova
   const onde = antes >= 0 ? linhas[antes].fonteIdx + 1 : (linhas[0]?.fonteIdx ?? fonte.length);
   fonte.splice(onde, 0, copia.texto);
@@ -450,7 +497,9 @@ export async function colarLinha(m, copia, seg, dur) {
   const fim = Math.min(dur ?? Infinity, seg + copia.dur);
   const novo = {
     chave: novas[j]?.chave ?? null, inicio: r3(seg), fim: Number.isFinite(fim) ? r3(fim) : null,
-    palavras: copia.palavras ? copia.palavras.map(p => r3(seg + p)) : null, confianca: null, ...copia.quadro
+    palavras: copia.palavras ? copia.palavras.map(p => r3(seg + p)) : null, confianca, ...copia.quadro,
+    // Veio com outra fonte (de outra música): a frase guarda a dela
+    ...(copia.tipografia && !mesmaTipografia(copia.tipografia, L.tipografiaDe(f)) ? { tp: { ...copia.tipografia } } : {})
   };
   // Colou por cima do fim da de antes: ela acaba onde a colada começa
   const a = tempos[antes];
@@ -462,8 +511,15 @@ export async function colarLinha(m, copia, seg, dur) {
 /** Apaga a frase i da letra (o texto e o tempo dela). Volta o texto apagado. */
 export async function apagarLinha(m, i) {
   const f = letraDe(m);
-  const linhas = f && L.analisarTexto(f.texto);
-  const l = linhas?.[i];
+  const sem = f && semALinha(f, i);
+  if (!sem) return null;
+  await gravarLetra({ ...f, texto: sem.texto, tempos: sem.tempos });
+  return sem.nome;
+}
+/** A letra sem a linha i (o texto e os tempos), sem gravar. */
+function semALinha(f, i) {
+  const linhas = L.analisarTexto(f.texto);
+  const l = linhas[i];
   if (!l) return null;
   const tempos = L.realinhar(linhas, f.tempos).map(t => ({ ...t }));
   // Fica um vão no lugar dela (como num editor de vídeo): a frase de antes não estica pra cobrir
@@ -476,8 +532,20 @@ export async function apagarLinha(m, i) {
   }
   const fonte = String(f.texto).split(/\r?\n/);
   fonte.splice(l.fonteIdx, 1);
-  await gravarLetra({ ...f, texto: fonte.join('\n'), tempos: tempos.filter((_, x) => x !== i) });
-  return l.midia ? (l.midia.nome || 'Logo') : l.texto.replace(/\*/g, '');
+  return { texto: fonte.join('\n'), tempos: tempos.filter((_, x) => x !== i), nome: l.midia ? (l.midia.nome || 'Logo') : l.texto.replace(/\*/g, '') };
+}
+/**
+ * Arrasta a frase i inteira pra começar no segundo `seg` (a duração e as palavras vão junto).
+ * Passou por cima de outras frases: o texto se reordena pelo tempo. Volta { i } (o índice novo).
+ */
+export async function moverLinha(m, i, seg, dur) {
+  const f = letraDe(m);
+  const copia = f && copiarLinha(m, i, dur);
+  if (!copia) return null;
+  const sem = semALinha(f, i);
+  const t = L.realinhar(L.analisarTexto(f.texto), f.tempos)[i];
+  // A frase guarda o que tinha (a fonte própria e a confiança da marcação)
+  return porFrase({ ...f, ...sem }, { ...copia, tipografia: t.tp ? copia.tipografia : null }, seg, dur, t.confianca ?? null);
 }
 
 /** O texto da linha i como está escrito (com * e ** dos destaques), pra editar. */
