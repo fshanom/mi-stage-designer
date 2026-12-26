@@ -17,22 +17,33 @@ function lugares(mapa, qn, juntas) {
 }
 
 function aplicar(m, mudanca) {
-  const { cues, acentos, telao } = posicionar({ ...m, ...mudanca });
-  Object.assign(m, { cues, acentos, telao });
+  const { cues, acentos, telao, patches, toques } = posicionar({ ...m, ...mudanca });
+  Object.assign(m, { cues, acentos, telao, patches, toques });
 }
 
 const perto = (a, b) => Math.abs(a - b) < JUNTO;
 
+// Soltos têm duração e podem ficar por cima uns dos outros (acentos, toques da pedaleira).
+// As outras listas são trocas: cada uma vale até a próxima (luz, telão, patch da pedaleira).
+const solto = lista => lista === 'acentos' || lista === 'toques';
+/** Os dois mostram ou fazem a mesma coisa? (cena, visual, preset, tipo do acento, alvo do toque) */
+function igualEm(lista, a, b) {
+  if (lista === 'telao') return mesmoVisual(a, b);
+  if (lista === 'acentos') return a.tipo === b.tipo;
+  if (lista === 'toques') return a.tipo === b.tipo && a.alvo === b.alvo;
+  return lista === 'patches' ? a.preset === b.preset : a.cena === b.cena;
+}
+
 /** O item e os equivalentes dele nas outras partes (mesma distância do começo, mesma cena, tipo ou visual). */
 export function irmaos(m, lista, item, juntas) {
   const onde = lugares(mapaDa(m), item.qn, juntas);
-  const igual = x => (lista === 'telao' ? mesmoVisual(x, item) : lista === 'acentos' ? x.tipo === item.tipo : x.cena === item.cena);
-  return m[lista].filter(x => x === item || (igual(x) && onde.some(q => perto(q, x.qn))));
+  return m[lista].filter(x => x === item || (igualEm(lista, x, item) && onde.some(q => perto(q, x.qn))));
 }
 
 /** Põe uma cena a partir de qn (troca a que já começa ali). Devolve o id da cue de qn. */
 export const porCena = (m, qn, cena, juntas) => porTroca(m, 'cues', qn, { cena }, juntas);
 export const porVisual = (m, qn, visual, juntas) => porTroca(m, 'telao', qn, visual, juntas);
+export const porPreset = (m, qn, preset, juntas) => porTroca(m, 'patches', qn, { preset }, juntas);
 
 function porTroca(m, lista, qn, campos, juntas) {
   const mapa = mapaDa(m);
@@ -48,17 +59,21 @@ function porTroca(m, lista, qn, campos, juntas) {
   return id;
 }
 
-export function porAcento(m, qn, tipo, dur, juntas) {
+export const porAcento = (m, qn, tipo, dur, juntas) => porSolto(m, 'acentos', qn, { tipo, dur }, juntas);
+/** toque: { tipo, alvo, liga } ou { tipo: 'valor', alvo, de, ate }. */
+export const porToque = (m, qn, toque, dur, juntas) => porSolto(m, 'toques', qn, { ...toque, dur }, juntas);
+
+function porSolto(m, lista, qn, campos, juntas) {
   const mapa = mapaDa(m);
-  const acentos = [...m.acentos];
+  const itens = [...(m[lista] || [])];
   let id = null;
   for (const q of lugares(mapa, arred(qn), juntas)) {
-    if (acentos.some(a => a.tipo === tipo && perto(a.qn, q))) continue;
-    const novo = { id: novoId(), tipo, qn: q, dur, preso: prender(mapa, q) };
-    acentos.push(novo);
+    if (itens.some(a => igualEm(lista, a, campos) && perto(a.qn, q))) continue;
+    const novo = { id: novoId(), ...campos, qn: q, preso: prender(mapa, q) };
+    itens.push(novo);
     id ??= novo.id;
   }
-  aplicar(m, { acentos });
+  aplicar(m, { [lista]: itens });
   return id;
 }
 
@@ -77,11 +92,11 @@ export function porTamanho(m, lista, item, n, unidade, juntas, vazio) {
   const mapa = mapaDa(m);
   const quem = irmaos(m, lista, item, juntas);
   const fimDe = x => Math.min(mapa.qn, fimDoTamanho(mapa, x.qn, n, unidade));
-  if (lista === 'acentos') {
-    aplicar(m, { acentos: m.acentos.map(x => (quem.includes(x) ? { ...x, dur: arred(Math.max(0.125, fimDe(x) - x.qn)) } : x)) });
+  if (solto(lista)) {
+    aplicar(m, { [lista]: m[lista].map(x => (quem.includes(x) ? { ...x, dur: arred(Math.max(0.125, fimDe(x) - x.qn)) } : x)) });
     return;
   }
-  const igual = (a, b) => (lista === 'telao' ? mesmoVisual(a, b) : a.cena === b.cena);
+  const igual = (a, b) => igualEm(lista, a, b);
   let itens = [...m[lista]];
   for (const x of quem) {
     const i = itens.indexOf(x);
@@ -128,20 +143,25 @@ export function porNoVazio(m, lista, qn, campos) {
   return novo.id;
 }
 
-/** O que fica num trecho sem nada: sem luz, ou o visual da música no telão. */
-export const vagoDe = lista => (lista === 'telao' ? limparVisual({ vazio: true }) : { cena: null });
-export const ehVago = x => x.vazio === true || x.cena === null;
+/** O que fica num trecho sem nada: sem luz, o visual da música no telão, ou a pedaleira como estiver. */
+export const vagoDe = lista => (lista === 'telao' ? limparVisual({ vazio: true }) : lista === 'patches' ? { preset: null } : { cena: null });
+export const ehVago = x => x.vazio === true || x.cena === null || x.preset === null;
 
-/** Deixa vazios os trechos { qn, fim } da luz ou do telão. O que valia no fim continua dali em diante. */
+/**
+ * Deixa vazios os trechos { qn, fim } da luz ou do telão. O que valia no fim continua dali em diante.
+ * Patch não tem vazio (a pedaleira fica no último que recebeu): some só o que começa no trecho, e vale o de antes.
+ */
 function esvaziar(m, lista, trechos) {
   const mapa = mapaDa(m);
   let itens = [...(m[lista] || [])];
   for (const { qn, fim } of trechos) {
     const valia = itens.filter(x => x.qn < fim - JUNTO).at(-1);
     if (!valia) continue; // já não tinha nada
+    const patch = lista === 'patches';
+    if (patch && valia.qn < qn - JUNTO) continue; // nada começa aqui
     const continua = fim < mapa.qn - JUNTO && !itens.some(x => perto(x.qn, fim));
     itens = itens.filter(x => x.qn < qn - JUNTO || x.qn > fim - JUNTO);
-    itens.push({ id: novoId(), qn, preso: prender(mapa, qn), ...vagoDe(lista) });
+    if (!patch) itens.push({ id: novoId(), qn, preso: prender(mapa, qn), ...vagoDe(lista) });
     if (continua) itens.push({ ...valia, id: novoId(), qn: fim, preso: prender(mapa, fim) });
     itens.sort((a, b) => a.qn - b.qn);
   }
@@ -209,15 +229,14 @@ export function tirar(m, lista, item, juntas) {
   aplicar(m, { [lista]: m[lista].filter(x => !quem.has(x)) });
 }
 
-/** Leva o item pra outro lugar; os irmãos andam a mesma distância. Troca em cima de troca: fica a movida. */
-/** Muda o começo e o fim de um acento (em semínimas); os irmãos andam e esticam igual. */
-export function esticarAcento(m, item, inicio, fim, juntas) {
+/** Muda o começo e o fim de um acento ou toque (em semínimas); os irmãos andam e esticam igual. */
+export function esticarAcento(m, item, inicio, fim, juntas, lista = 'acentos') {
   const mapa = mapaDa(m);
-  const quem = new Set(irmaos(m, 'acentos', item, juntas));
+  const quem = new Set(irmaos(m, lista, item, juntas));
   const anda = arred(inicio) - item.qn;
   const dur = arred(Math.max(0.125, fim - inicio));
   aplicar(m, {
-    acentos: m.acentos.map(x => {
+    [lista]: m[lista].map(x => {
       if (!quem.has(x)) return x;
       const q = arred(Math.max(0, Math.min(mapa.qn - 0.125, x.qn + anda)));
       return { ...x, qn: q, dur, preso: prender(mapa, q) };
@@ -225,6 +244,7 @@ export function esticarAcento(m, item, inicio, fim, juntas) {
   });
 }
 
+/** Leva o item pra outro lugar; os irmãos andam a mesma distância. Troca em cima de troca: fica a movida. */
 export function mover(m, lista, item, qn, juntas) {
   moverVarios(m, lista, [item], arred(qn) - item.qn, juntas);
 }
@@ -237,7 +257,7 @@ export function moverVarios(m, lista, itens, anda, juntas) {
     const q = arred(Math.max(0, Math.min(mapa.qn - 0.25, x.qn + anda)));
     return { ...x, qn: q, preso: prender(mapa, q) };
   });
-  const ocupa = x => movidos.some(n => perto(n.qn, x.qn) && (lista !== 'acentos' || n.tipo === x.tipo));
+  const ocupa = x => movidos.some(n => perto(n.qn, x.qn) && (!solto(lista) || igualEm(lista, n, x)));
   aplicar(m, { [lista]: [...m[lista].filter(x => !quem.has(x) && !ocupa(x)), ...movidos] });
 }
 
@@ -250,7 +270,7 @@ export function moverBloco(m, lista, item, qn, juntas, vazio) {
   const mapa = mapaDa(m);
   const anda = arred(qn) - item.qn;
   if (Math.abs(anda) < JUNTO) return;
-  const igual = (a, b) => (lista === 'telao' ? mesmoVisual(a, b) : a.cena === b.cena);
+  const igual = (a, b) => igualEm(lista, a, b);
   const naParte = x => mapa.partes.some(p => perto(p.qn, x.qn));
   const ids = irmaos(m, lista, item, juntas).map(x => x.id);
   let itens = [...m[lista]];
@@ -281,11 +301,11 @@ export function moverBloco(m, lista, item, qn, juntas, vazio) {
   aplicar(m, { [lista]: itens });
 }
 
-/** Apaga vários de uma vez (e os irmãos): acentos somem; luz e telão deixam espaço vazio. */
+/** Apaga vários de uma vez (e os irmãos): acentos e toques somem; luz e telão deixam espaço vazio. */
 export function apagarVarios(m, lista, itens, juntas) {
-  if (lista === 'acentos') {
+  if (solto(lista)) {
     const quem = new Set(itens.flatMap(item => irmaos(m, lista, item, juntas)));
-    aplicar(m, { acentos: m.acentos.filter(x => !quem.has(x)) });
+    aplicar(m, { [lista]: m[lista].filter(x => !quem.has(x)) });
     return;
   }
   const { qn } = mapaDa(m);
@@ -295,11 +315,11 @@ export function apagarVarios(m, lista, itens, juntas) {
 
 /**
  * O que foi copiado, pra colar noutro lugar: cada coisa com a distância `o` do começo da cópia.
- * Luz e telão levam o tamanho (`dur`, até a próxima troca ou até `ate`); acentos, a duração deles.
+ * Luz, telão e patch levam o tamanho (`dur`, até a próxima troca ou até `ate`); acentos e toques, a duração deles.
  */
-export function copiar(m, { cues = [], acentos = [], telao = [] }, ate = Infinity) {
+export function copiar(m, { cues = [], acentos = [], telao = [], patches = [], toques = [] }, ate = Infinity) {
   const mapa = mapaDa(m);
-  const todos = [...cues, ...acentos, ...telao];
+  const todos = [...cues, ...acentos, ...telao, ...patches, ...toques];
   if (!todos.length) return null;
   const base = Math.min(...todos.map(x => x.qn));
   const campos = ({ id, qn, preso, ...resto }) => resto;
@@ -307,40 +327,41 @@ export function copiar(m, { cues = [], acentos = [], telao = [] }, ate = Infinit
     const fim = Math.min(mapa.qn, ate, m[lista].find(y => y.qn > x.qn + JUNTO)?.qn ?? mapa.qn);
     return { o: arred(x.qn - base), dur: arred(Math.max(0.125, fim - x.qn)), campos: campos(x) };
   });
-  return {
-    cues: blocos('cues', cues),
-    telao: blocos('telao', telao),
-    acentos: [...acentos].sort((a, b) => a.qn - b.qn).map(a => ({ o: arred(a.qn - base), campos: campos(a) }))
-  };
+  const soltos = escolhidos => [...escolhidos].sort((a, b) => a.qn - b.qn).map(a => ({ o: arred(a.qn - base), campos: campos(a) }));
+  return { cues: blocos('cues', cues), telao: blocos('telao', telao), acentos: soltos(acentos), patches: blocos('patches', patches), toques: soltos(toques) };
 }
 
 /** A luz e os acentos de uma parte, como cópia que começa no começo dela (a luz que vale ali entra em 0). */
-export function copiarParte(m, parte) {
+export const copiarParte = (m, parte) => trechoComoCopia(m, parte, 'cues', 'acentos');
+/** O mesmo com a pedaleira: os patches e os toques da parte. */
+export const copiarPedaleira = (m, parte) => trechoComoCopia(m, parte, 'patches', 'toques');
+
+function trechoComoCopia(m, parte, listaTrocas, listaSoltos) {
   const campos = ({ id, qn, preso, ...resto }) => resto;
-  const inicio = m.cues.filter(q => q.qn < parte.qn + JUNTO).at(-1);
-  const trocas = [...(inicio ? [{ ...inicio, qn: parte.qn }] : []), ...m.cues.filter(q => q.qn > parte.qn + JUNTO && q.qn < parte.fim - JUNTO)];
-  const acentos = m.acentos.filter(a => a.qn >= parte.qn - 0.005 && a.qn < parte.fim - 0.005);
-  if (!trocas.length && !acentos.length) return null;
+  const inicio = m[listaTrocas].filter(q => q.qn < parte.qn + JUNTO).at(-1);
+  const trocas = [...(inicio ? [{ ...inicio, qn: parte.qn }] : []), ...m[listaTrocas].filter(q => q.qn > parte.qn + JUNTO && q.qn < parte.fim - JUNTO)];
+  const soltos = m[listaSoltos].filter(a => a.qn >= parte.qn - 0.005 && a.qn < parte.fim - 0.005);
+  if (!trocas.length && !soltos.length) return null;
   return {
     parte: true, // cola só dentro da parte de destino
-    cues: trocas.map((q, i) => ({ o: arred(q.qn - parte.qn), dur: arred((trocas[i + 1]?.qn ?? parte.fim) - q.qn), campos: campos(q) })),
-    telao: [],
-    acentos: acentos.map(a => ({ o: arred(a.qn - parte.qn), campos: campos(a) }))
+    cues: [], telao: [], acentos: [], patches: [], toques: [],
+    [listaTrocas]: trocas.map((q, i) => ({ o: arred(q.qn - parte.qn), dur: arred((trocas[i + 1]?.qn ?? parte.fim) - q.qn), campos: campos(q) })),
+    [listaSoltos]: soltos.map(a => ({ o: arred(a.qn - parte.qn), campos: campos(a) }))
   };
 }
 
 /**
- * Cola a cópia a partir de qn (e nas partes iguais, com `juntas`). Luz e telão cobrem o trecho que ocupam
- * e, no fim, volta o que valia ali; acento em cima de acento igual não duplica.
+ * Cola a cópia a partir de qn (e nas partes iguais, com `juntas`). Luz, telão e patch cobrem o trecho que ocupam
+ * e, no fim, volta o que valia ali; acento ou toque em cima de um igual não duplica.
  * Devolve os ids colados em qn, por lista.
  */
 export function colar(m, qn, copia, juntas) {
   const mapa = mapaDa(m);
   const onde = lugares(mapa, arred(qn), juntas);
-  const ids = { cues: [], acentos: [], telao: [] };
-  for (const lista of ['cues', 'telao']) {
+  const ids = { cues: [], acentos: [], telao: [], patches: [], toques: [] };
+  for (const lista of ['cues', 'telao', 'patches']) {
     if (!copia[lista]?.length) continue;
-    const igual = (a, b) => (lista === 'telao' ? mesmoVisual(a, b) : a.cena === b.cena);
+    const igual = (a, b) => igualEm(lista, a, b);
     let itens = [...(m[lista] || [])];
     onde.forEach((l, k) => {
       const limite = copia.parte ? mapa.parteEm(l).fim : mapa.qn;
@@ -354,29 +375,30 @@ export function colar(m, qn, copia, juntas) {
         const novo = { ...b.campos, id: novoId(), qn: q, preso: prender(mapa, q) };
         itens.push(novo);
         if (!k) ids[lista].push(novo.id);
-        const volta = valia || vagoDe(lista);
-        if (!temNoFim && fim < mapa.qn - JUNTO && !igual(volta, novo)) itens.push({ ...volta, id: novoId(), qn: fim, preso: prender(mapa, fim) });
+        const volta = valia || (lista === 'patches' ? null : vagoDe(lista));
+        if (volta && !temNoFim && fim < mapa.qn - JUNTO && !igual(volta, novo)) itens.push({ ...volta, id: novoId(), qn: fim, preso: prender(mapa, fim) });
         itens.sort((a, c) => a.qn - c.qn);
       }
     });
     while (itens.length && ehVago(itens[0])) itens.shift(); // vazio antes de tudo não precisa existir
     aplicar(m, { [lista]: itens });
   }
-  if (copia.acentos?.length) {
-    const acentos = [...m.acentos];
+  for (const lista of ['acentos', 'toques']) {
+    if (!copia[lista]?.length) continue;
+    const itens = [...m[lista]];
     onde.forEach((l, k) => {
       const limite = copia.parte ? mapa.parteEm(l).fim : mapa.qn;
-      for (const a of copia.acentos) {
+      for (const a of copia[lista]) {
         const q = arred(l + a.o);
         if (q > limite - 0.125) continue;
-        const ja = acentos.find(x => x.tipo === a.campos.tipo && perto(x.qn, q));
-        if (ja) { if (!k) ids.acentos.push(ja.id); continue; }
+        const ja = itens.find(x => igualEm(lista, x, a.campos) && perto(x.qn, q));
+        if (ja) { if (!k) ids[lista].push(ja.id); continue; }
         const novo = { ...a.campos, id: novoId(), qn: q, preso: prender(mapa, q) };
-        acentos.push(novo);
-        if (!k) ids.acentos.push(novo.id);
+        itens.push(novo);
+        if (!k) ids[lista].push(novo.id);
       }
     });
-    aplicar(m, { acentos });
+    aplicar(m, { [lista]: itens });
   }
   return ids;
 }
@@ -388,4 +410,11 @@ export function limparParte(m, parte, juntas) {
   const fora = x => !partes.some(p => x.qn >= p.qn - 0.005 && x.qn < p.fim - 0.005);
   aplicar(m, { acentos: m.acentos.filter(fora) });
   for (const lista of ['cues', 'telao']) esvaziar(m, lista, partes);
+}
+
+/** Deixa uma parte (ou todas as iguais) sem trocas nem toques da pedaleira: segue o patch de antes. */
+export function limparPedaleiraDaParte(m, parte, juntas) {
+  const partes = juntas ? iguais(mapaDa(m), parte) : [parte];
+  aplicar(m, { toques: m.toques.filter(x => !partes.some(p => x.qn >= p.qn - 0.005 && x.qn < p.fim - 0.005)) });
+  esvaziar(m, 'patches', partes);
 }

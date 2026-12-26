@@ -5,6 +5,9 @@ node_modules
 native/dmxout
 # entrada MIDI (recompilada a partir do native/midiin.c)
 native/midiin
+# saída MIDI da pedaleira e a pedaleira falsa dos testes
+native/midiout
+native/pedaleira-falsa
 # gravação pela metade e cópias de arquivo estragado
 data/*.tmp
 # importação em andamento e backups feitos antes de importar

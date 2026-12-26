@@ -7,6 +7,7 @@ import { midiEstado, aprender, cancelarAprender, descreverMidi } from './midi.js
 
 import * as T from './linha-telao.js';
 import { mesmoVisual } from './telao.js';
+import * as pedaleira from './ajustes-pedaleira.js';
 
 const painel = document.getElementById('painel-ajustes');
 let portas = [];
@@ -173,7 +174,7 @@ function htmlLevar() {
     </div>
     <input type="file" id="aj-show-arquivo" hidden />
     ${levando ? `<p class="dica">${esc(levando)}</p>` : htmlRelatorio()}
-    <p class="dica">Importar troca o show deste computador, com backup antes. A interface DMX, a ligação com o Reaper e o código do painel continuam os daqui.</p>`;
+    <p class="dica">Importar troca o show deste computador, com backup antes. A interface DMX, a saída da pedaleira, a ligação com o Reaper e o código do painel continuam os daqui.</p>`;
 }
 
 function pintarLevar(texto = levando) {
@@ -198,9 +199,11 @@ async function importarShow(arquivo) {
     const linhas = [
       `Importar ${s.nome ? `“${s.nome}”` : 'este show'}${quando}?`,
       [plural(s.musicas, 'música', 'músicas') + ` (${plural(s.programadas, 'programada', 'programadas')})`, plural(s.cenas, 'cena', 'cenas'), plural(s.refletores, 'refletor', 'refletores'),
-        plural(s.presets, 'visual', 'visuais'), plural(s.letras, 'letra', 'letras'), plural(s.midias, 'imagem ou vídeo', 'imagens ou vídeos')].join(', ') + '.',
+        plural(s.presets, 'visual', 'visuais'), plural(s.letras, 'letra', 'letras'), plural(s.midias, 'imagem ou vídeo', 'imagens ou vídeos'),
+        ...(s.pedaleira ? [plural(s.pedaleira, 'preset da pedaleira', 'presets da pedaleira')] : [])].join(', ') + '.',
       'Isso troca o show deste computador. O de agora fica guardado num backup.',
-      ...(s.patchMuda ? ['O patch também muda: confere os endereços DMX dos refletores.'] : [])
+      ...(s.patchMuda ? ['O patch também muda: confere os endereços DMX dos refletores.'] : []),
+      ...(s.perdePedaleira ? ['As músicas deste arquivo vêm sem as trocas da pedaleira: as que estão programadas aqui saem (ficam no backup).'] : [])
     ];
     if (!confirm(linhas.join('\n\n'))) {
       await api('POST', '/api/show/descartar', {});
@@ -239,6 +242,7 @@ function textoReaper(r) {
 
 export function entrar() {
   bibliotecaEm = 0;
+  pedaleira.entrar();
   if (estado.dados) render();
 }
 
@@ -298,6 +302,8 @@ export function render() {
     </section>
 
     </div><div>
+    ${pedaleira.html()}
+
     <section class="card">
       <div class="sec-head"><span class="rotulo">Levar o show</span></div>
       <div class="stack" id="aj-levar">${htmlLevar()}</div>
@@ -480,6 +486,7 @@ painel.addEventListener('click', async e => {
 
 let ultimo = '';
 export function aoVivo(v) {
+  pedaleira.aoVivo(v);
   const chave = JSON.stringify([v.dmx, v.reaper]);
   if (chave === ultimo && document.getElementById('aj-dmx-texto')?.dataset.ok) return;
   ultimo = chave;

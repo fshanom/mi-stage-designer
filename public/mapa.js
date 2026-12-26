@@ -242,14 +242,17 @@ export function posicionar(musica) {
     qn = arred(qn);
     return { ...item, qn, tempo: Math.max(0, arred(mapa.segDe(qn))), preso };
   };
+  const comFim = item => {
+    const x = lugar(item);
+    return { ...x, fim: arred(mapa.segDe(x.qn + x.dur)) };
+  };
   const ordem = (a, b) => a.qn - b.qn;
   return {
     ...musica,
     cues: (musica.cues || []).map(lugar).sort(ordem),
-    acentos: (musica.acentos || []).map(a => {
-      const x = lugar(a);
-      return { ...x, fim: arred(mapa.segDe(x.qn + x.dur)) };
-    }).sort(ordem),
-    telao: (musica.telao || []).map(lugar).sort(ordem)
+    acentos: (musica.acentos || []).map(comFim).sort(ordem),
+    telao: (musica.telao || []).map(lugar).sort(ordem),
+    patches: (musica.patches || []).map(lugar).sort(ordem), // pedaleira
+    toques: (musica.toques || []).map(comFim).sort(ordem)
   };
 }
