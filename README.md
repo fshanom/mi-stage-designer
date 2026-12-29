@@ -325,12 +325,6 @@ lib/repertorio.mjs    o setlist do MI Playback vira o repertório (nunca apaga m
 lib/reaper.mjs        lê posição e regiões da interface web do Reaper (~20×/s)
 lib/dados.mjs         lê, valida e grava data/*.json (exemplo na primeira vez)
 native/midiin.c       entrada MIDI (CoreMIDI)
-native/midiout.c      saída MIDI (CoreMIDI), para a pedaleira
-lib/sequencia-pedaleira.mjs  o que mandar pra pedaleira, e quando
-lib/pedaleira.mjs     liga a sequência na saída MIDI, com a reserva
-public/pedaleira.js   faixas Patch e Toques, nomes e situação da saída
-public/painel-pedaleira.js   patch atual e troca na mão, na tela de show
-public/ajustes-pedaleira.js  saída MIDI e lista de presets, em Ajustes
 scripts/espiar-midi.mjs  mostra o que chega na MI Show (npm run espiar-midi)
 native/dmxout.c       saída Open DMX (FTDI) no macOS; recebe os 512 canais pelo stdin
 public/comum.js       perfis, cores, efeitos e a conta cena → DMX (servidor e tela usam o mesmo)

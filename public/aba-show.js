@@ -9,7 +9,6 @@ import { telaoEm } from './telao.js';
 import { abrirLinha, editando, fecharEdicao, guardarAqui, linhaAberta } from './linha-do-tempo.js';
 import * as T from './linha-telao.js';
 import { comandoShow, podeControlar } from './reaper.js';
-import { pintarPedaleira } from './painel-pedaleira.js';
 
 const painel = document.getElementById('painel-show');
 const $ = s => document.querySelector(s);
@@ -269,7 +268,6 @@ export function aoVivo(v) {
   document.body.classList.toggle('na-mao', v.modo === 'manual' || v.gravando);
   pintarAgora(v);
   pintarTransporte(v);
-  pintarPedaleira(v);
   const aberta = linhaAberta();
   const volta = $('#volta-no-ar');
   if (volta) volta.hidden = !viva || viva === aberta;

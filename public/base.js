@@ -55,7 +55,6 @@ function gravarJa(chave) {
       : chave === 'cenas' ? { cenas: d.cenas }
       : chave === 'musicas' ? { musicas: d.musicas }
       : chave === 'cores' ? { cores: d.cores }
-      : chave === 'pedaleira' ? { presets: d.pedaleira }
       : d.ajustes;
     salvando++;
     try {

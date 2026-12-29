@@ -189,7 +189,7 @@ painel.addEventListener('click', async e => {
 
   switch (b.dataset.a) {
     case 'nova': {
-      const nova = { id: novoId(), nome: `Música ${lista.length + 1}`, regiao: `Música ${lista.length + 1}`, bpm: 120, offset: 0, mapa: null, cues: [], acentos: [], telao: [], patches: [], toques: [] };
+      const nova = { id: novoId(), nome: `Música ${lista.length + 1}`, regiao: `Música ${lista.length + 1}`, bpm: 120, offset: 0, mapa: null, cues: [], acentos: [], telao: [] };
       lista.push(nova);
       salvar('musicas');
       render();
@@ -200,7 +200,7 @@ painel.addEventListener('click', async e => {
       const rs = await buscarRegioes();
       if (!estado.vivo?.reaper.conectado) { toast('O Reaper não está respondendo. Vê a porta nos Ajustes.', true); return; }
       const novas = rs.filter(r => !lista.some(m2 => (r.guid && m2.guid === r.guid) || norm(m2.regiao) === norm(r.nome) || norm(m2.nome) === norm(r.nome)));
-      novas.forEach(r => lista.push({ id: novoId(), nome: r.nome, regiao: r.nome, guid: r.guid || null, bpm: r.bpm || 120, bpmRegiao: r.bpm || null, offset: 0, mapa: null, cues: [], acentos: [], telao: [], patches: [], toques: [] }));
+      novas.forEach(r => lista.push({ id: novoId(), nome: r.nome, regiao: r.nome, guid: r.guid || null, bpm: r.bpm || 120, bpmRegiao: r.bpm || null, offset: 0, mapa: null, cues: [], acentos: [], telao: [] }));
       if (novas.length) salvar('musicas');
       toast(novas.length ? `${novas.length} música${novas.length === 1 ? '' : 's'} do Reaper` : 'Todas as regiões já têm música');
       render();
